@@ -36,7 +36,7 @@ static inline uint32_t read32le(const uint8_t* addr, size_t offset) {
 	return value;
 }
 
-uint32_t xxhash32_digest(size_t msg_size, const void* msg_data, uint32_t seed) {
+uint32_t xxhash32_digest(void* msg_data, size_t msg_size, uint32_t seed) {
 	uint32_t acc1 = seed + PRIME32_1 + PRIME32_2;
 	uint32_t acc2 = seed + PRIME32_2;
 	uint32_t acc3 = seed + 0;

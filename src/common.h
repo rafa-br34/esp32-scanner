@@ -1,5 +1,5 @@
-#ifndef _INC_COMMON
-#define _INC_COMMON
+#ifndef _INC_ESP32_SCANNER_COMMON
+#define _INC_ESP32_SCANNER_COMMON
 
 #define _ESP32SCAN_STRUCT(name) \
 	typedef struct name name;   \

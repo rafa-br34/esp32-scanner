@@ -1,5 +1,5 @@
-#ifndef _INC_BLACKROCK32
-#define _INC_BLACKROCK32
+#ifndef _INC_ESP32_SCANNER_BLACKROCK32
+#define _INC_ESP32_SCANNER_BLACKROCK32
 
 #include <stddef.h>
 #include <stdint.h>

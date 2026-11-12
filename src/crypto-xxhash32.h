@@ -1,9 +1,9 @@
-#ifndef _INC_XXHASH32
-#define _INC_XXHASH32
+#ifndef _INC_ESP32_SCANNER_XXHASH32
+#define _INC_ESP32_SCANNER_XXHASH32
 
 #include <stddef.h>
 #include <stdint.h>
 
-uint32_t xxhash32_digest(size_t msg_size, void* msg_data, uint32_t seed);
+uint32_t xxhash32_digest(void* msg_data, size_t msg_size, uint32_t seed);
 
 #endif
