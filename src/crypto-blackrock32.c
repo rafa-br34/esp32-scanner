@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <math.h>
 
-#include "blackrock32.h"
+#include "crypto-blackrock32.h"
 
 static const uint8_t BLACKROCK32_SBOX[256] = {
 	// clang-format off

@@ -1,14 +1,15 @@
 #ifndef _INC_BLACKROCK32
 #define _INC_BLACKROCK32
 
-#include <assert.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <assert.h>
 
 struct blackrock32 {
 	uint32_t limit;
 	uint32_t a, b;
 	uint32_t seed;
-	unsigned rounds;
+	size_t rounds;
 };
 
 void blackrock32_init(struct blackrock32* br, uint32_t limit, uint32_t seed, size_t rounds);
