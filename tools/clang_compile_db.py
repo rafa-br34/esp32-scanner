@@ -180,6 +180,25 @@ def sanitize(entry: dict) -> dict:
     }
 
 
+def patch_file(path: str = DB_PATH) -> int:
+    """Rewrite a PlatformIO compilation database in place; return the entry count."""
+    with open(path, encoding="utf-8") as fh:
+        db = json.load(fh)
+
+    patched = [sanitize(entry) for entry in db]
+
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(patched, fh, indent=2)
+        fh.write("\n")
+
+    triples = sorted({toolchain_includes(split_command(e)[0])[0] for e in db} - {""})
+    print(
+        f"clang: patched {len(patched)} compile commands"
+        f" ({', '.join(triples) or 'unknown toolchain'})"
+    )
+    return len(patched)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-e", "--environment", default="esp32-c6-devkitc-1")
@@ -188,29 +207,17 @@ def main() -> int:
         action="store_true",
         help="patch the existing compile_commands.json without re-running pio",
     )
+    parser.add_argument("--db", default=DB_PATH, help="database to patch in place")
     args = parser.parse_args()
 
     if not args.no_build:
         run_compiledb(args.environment)
 
-    if not os.path.isfile(DB_PATH):
-        print(f"error: {DB_PATH} not found; run without --no-build first", file=sys.stderr)
+    if not os.path.isfile(args.db):
+        print(f"error: {args.db} not found; run without --no-build first", file=sys.stderr)
         return 1
 
-    with open(DB_PATH, encoding="utf-8") as fh:
-        db = json.load(fh)
-
-    patched = [sanitize(entry) for entry in db]
-
-    with open(DB_PATH, "w", encoding="utf-8") as fh:
-        json.dump(patched, fh, indent=2)
-        fh.write("\n")
-
-    triples = sorted({toolchain_includes(split_command(e)[0])[0] for e in db} - {""})
-    print(
-        f"patched {len(patched)} entries for {', '.join(triples) or 'unknown toolchain'}"
-        f" -> {os.path.relpath(DB_PATH, REPO_ROOT)}"
-    )
+    patch_file(args.db)
     return 0
 
 
