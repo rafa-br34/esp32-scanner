@@ -54,7 +54,7 @@ static inline uint32_t rotl32(uint32_t x, size_t n) {
 	return (x << n) | (x >> ((32 - n) & 31));
 }
 
-static inline uint32_t read32(size_t round, uint32_t idx, uint32_t seed) {
+static inline uint32_t round32(size_t round, uint32_t idx, uint32_t seed) {
 	uint32_t x;
 
 	idx ^= rotl32(seed, round);
@@ -64,7 +64,7 @@ static inline uint32_t read32(size_t round, uint32_t idx, uint32_t seed) {
 	x |= (uint32_t)BLACKROCK32_SBOX[(idx >> 16) & 0xFF] << 16;
 	x |= (uint32_t)BLACKROCK32_SBOX[(idx >> 24) & 0xFF] << 24;
 
-	// Finalize the avalanche
+	// Finalize the avalanche (MurmurHash3 finalizer)
 	x ^= x >> 16;
 	x *= 0x7FEB352Du;
 	x ^= x >> 15;
@@ -85,7 +85,7 @@ static inline uint32_t encrypt32(
 	uint32_t r_half = m / a;
 
 	for (size_t j = 1; j <= rounds; j++) {
-		uint32_t f = read32(j, r_half, seed);
+		uint32_t f = round32(j, r_half, seed);
 		uint32_t tmp;
 
 		// Reduce before adding (l_half + f would overflow uint32_t)
@@ -122,7 +122,7 @@ static inline uint32_t decrypt32(
 	}
 
 	for (size_t j = rounds; j >= 1; j--) {
-		uint32_t f = read32(j, l_half, seed);
+		uint32_t f = round32(j, l_half, seed);
 		uint32_t mod = (j & 1) ? a : b;
 
 		tmp = f % mod;
@@ -137,7 +137,7 @@ static inline uint32_t decrypt32(
 	return a * r_half + l_half;
 }
 
-static uint32_t isqrt32(uint32_t n) {
+static inline uint32_t isqrt32(uint32_t n) {
 	uint32_t root = 0;
 	uint32_t bit = 1u << 30;
 

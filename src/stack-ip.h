@@ -3,8 +3,14 @@
 
 #include "common.h"
 
-#include <stddef.h>
 #include <stdint.h>
+
+
+/*
+ *
+ * IPv4 Headers
+ *
+ */
 
 _ESP32SCAN_DEF(ipv4_addr_t, union);
 union __attribute__((packed)) ipv4_addr_t {
@@ -17,6 +23,71 @@ union __attribute__((packed)) ipv4_addr_t {
 	uint32_t u32;
 	uint8_t bytes[4];
 };
+
+
+typedef struct __attribute__((packed)) {
+	uint32_t src_addr;
+	uint32_t dst_addr;
+	uint8_t zero;
+	uint8_t protocol;
+	uint16_t length;
+} ipv4_pseudo_hdr_t;
+
+typedef struct __attribute__((packed)) {
+	uint8_t ver_ihl;
+	uint8_t tos;
+	uint16_t total_length;
+	uint16_t id;
+	uint16_t flags_frag;
+	uint8_t ttl;
+	uint8_t protocol;
+	uint16_t checksum;
+} ipv4_hdr_params_t;
+
+typedef struct __attribute__((packed)) {
+	uint32_t src_addr;
+	uint32_t dst_addr;
+} ipv4_hdr_addresses_t;
+
+
+// --- Version & IHL (8-bit field) ---
+
+static inline uint8_t ipv4_encode_ver_ihl(uint8_t ver, uint8_t ihl) {
+	return (ihl & 0x0F) | ((ver & 0x0F) << 4);
+}
+
+static inline void ipv4_decode_ver_ihl(uint8_t value, uint8_t* ver, uint8_t* ihl) {
+	if (ver) *ver = (value & 0xF0) >> 4;
+	if (ihl) *ihl = (value & 0x0F);
+}
+
+// --- DSCP & ECN (8-bit field) ---
+
+static inline uint8_t ipv4_encode_dscp_ecn(uint8_t dscp, uint8_t ecn) {
+	return (ecn & 0x03) | ((dscp & 0x3F) << 2);
+}
+
+static inline void ipv4_decode_dscp_ecn(uint8_t value, uint8_t* dscp, uint8_t* ecn) {
+	if (dscp) *dscp = (value & 0xFC) >> 2;
+	if (ecn) *ecn = (value & 0x03);
+}
+
+// --- Flags & Fragment Offset (16-bit field) ---
+
+static inline uint16_t ipv4_encode_flags_offset(uint8_t flags, uint16_t offset) {
+	return (offset & 0x1FFF) | ((uint16_t)(flags & 0x07) << 13);
+}
+
+static inline void ipv4_decode_flags_offset(uint16_t value, uint8_t* flags, uint16_t* offset) {
+	if (flags) *flags = (value & 0xE000) >> 13;
+	if (offset) *offset = (value & 0x1FFF);
+}
+
+/*
+ *
+ * IPv6 Headers
+ *
+ */
 
 _ESP32SCAN_DEF(ipv6_addr_t, union);
 union __attribute__((packed)) ipv6_addr_t {
@@ -39,7 +110,7 @@ struct __attribute__((packed)) ipv6_pseudo_hdr_t {
 };
 
 struct __attribute__((packed)) ipv6_hdr_t {
-	uint32_t ver_tclass_label;
+	uint32_t ver_tclass_flow_label;
 	uint16_t length;
 	uint8_t next_hdr;
 	uint8_t hop_limit;

@@ -4,6 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-uint32_t xxhash32_digest(void* msg_data, size_t msg_size, uint32_t seed);
+uint32_t xxhash32_digest(const void* msg_data, size_t msg_size, uint32_t seed);
 
 #endif
