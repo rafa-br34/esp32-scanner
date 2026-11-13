@@ -2,5 +2,12 @@
 	"files.associations": {
 		"*.ejs": "html",
 		"esp_wifi.h": "c"
-	}
+	},
+	"cSpell.words": [
+		"ESPSCAN",
+		"LOGI",
+		"Masscan",
+		"netif",
+		"xorshift"
+	]
 }

@@ -24,7 +24,6 @@ union __attribute__((packed)) ipv4_addr_t {
 	uint8_t bytes[4];
 };
 
-
 typedef struct __attribute__((packed)) {
 	uint32_t src_addr;
 	uint32_t dst_addr;
@@ -42,12 +41,9 @@ typedef struct __attribute__((packed)) {
 	uint8_t ttl;
 	uint8_t protocol;
 	uint16_t checksum;
-} ipv4_hdr_params_t;
-
-typedef struct __attribute__((packed)) {
 	uint32_t src_addr;
 	uint32_t dst_addr;
-} ipv4_hdr_addresses_t;
+} ipv4_hdr_t;
 
 
 // --- Version & IHL (8-bit field) ---
