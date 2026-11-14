@@ -7,6 +7,11 @@
 
 #define _ESP32SCAN_DEF(name, type) typedef type name name
 
+#define SHORT_FILE          (strrchr(__FILE__, '/') ? strrchr(__FILE__, '/') + 1 : __FILE__)
+#define STRINGIFY_HELPER(x) #x
+#define STRINGIFY(x)        STRINGIFY_HELPER(x)
+#define LOG_TAG             "esp32scan/" __FILE_NAME__ ":" STRINGIFY(__LINE__)
+
 #ifndef BIT
 	#define BIT(x) (1UL << (x))
 #endif
