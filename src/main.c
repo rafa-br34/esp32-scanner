@@ -14,6 +14,7 @@
 #include "dev-led.h"
 #include "dev-nvs.h"
 #include "dev-wifi.h"
+#include "dev-uart.h"
 
 
 #include "lwip/opt.h"
@@ -148,55 +149,58 @@ void send_udp_burst(void) {
 	}
 }
 
-// @todo Use the proper UART API
-char* get_string(size_t max_size, size_t* string_size) {
-	size_t curr_size = 0;
-	size_t alloc_size = (max_size ? max_size : 128) + 1;
-	char* alloc_val = malloc(alloc_size);
+#define UART_PROMPT_TIMEOUT_MS 0 // 0 waits for input for as long as it takes
 
-	if (!alloc_val)
+
+char* nvs_param_cfg_str(nvs_handle_t nvs_ptr, const char* str_name, size_t* str_size, size_t max_size) {
+	char* new_str = malloc(max_size + 1);
+
+	if (new_str == NULL) {
+		ESP_LOGE(LOG_TAG, "No memory to prompt for %s", str_name);
 		return NULL;
-
-	while (max_size == 0 || curr_size < max_size) {
-		int character = getchar();
-
-		if (character == EOF) {
-			vTaskDelay(1);
-			continue;
-		}
-
-		if (curr_size + 1 >= alloc_size) {
-			size_t new_size = alloc_size * 2;
-
-			char* tmp = realloc(alloc_val, new_size);
-			if (!tmp) {
-				free(alloc_val);
-				return NULL;
-			}
-
-			alloc_val = tmp;
-			alloc_size = new_size;
-		}
-
-		if (character == '\n' || character == '\r' || curr_size + 1 > max_size)
-			break;
-
-		alloc_val[curr_size++] = character;
 	}
 
-	alloc_val[curr_size++] = '\0';
+	uart_printf("Set %s: ", str_name);
 
-	if (string_size)
-		*string_size = curr_size;
+	const size_t length = uart_read_line_echo(new_str, max_size + 1, UART_PROMPT_TIMEOUT_MS);
+	*str_size = length + 1;
 
-	return alloc_val;
+	esp_err_t err = nvs_set_str(nvs_ptr, str_name, new_str);
+	if (err != ESP_OK)
+		ESP_LOGE(LOG_TAG, "Failed to write %s with reason %s", str_name, esp_err_to_name(err));
+
+	return new_str;
+}
+
+char* nvs_param_str(nvs_handle_t nvs_ptr, const char* str_name, size_t* str_size, size_t max_size) {
+	size_t str_len;
+
+	esp_err_t err = nvs_get_str(nvs_ptr, str_name, NULL, &str_len);
+
+	if (err != ESP_OK) {
+		ESP_LOGW(LOG_TAG, "Failed to read %s with reason %s", str_name, esp_err_to_name(err));
+		return nvs_param_cfg_str(nvs_ptr, str_name, str_size, max_size);
+	}
+
+	char* str_val = malloc(str_len);
+
+	if (str_val == NULL) {
+		ESP_LOGE(LOG_TAG, "No memory to read %s", str_name);
+		return NULL;
+	}
+
+	ESP_ERROR_CHECK(nvs_get_str(nvs_ptr, str_name, str_val, &str_len));
+	*str_size = str_len;
+
+	return str_val;
 }
 
 
 void app_main(void) {
+	uart_init();
+
 	led_init();
 	led_set_color(64, 16, 0);
-
 
 	nvs_init();
 
@@ -206,54 +210,39 @@ void app_main(void) {
 		ESP_LOGE(LOG_TAG, "Error (%s) opening NVS handle", esp_err_to_name(err));
 
 
-	size_t str_len_host_wifi_ssid;
-	err = nvs_get_str(nvs_pointer, "host_wifi_ssid", NULL, &str_len_host_wifi_ssid);
+	size_t host_wifi_ssid_len;
+	char* host_wifi_ssid_str = nvs_param_str(
+		nvs_pointer,
+		"host_wifi_ssid",
+		&host_wifi_ssid_len,
+		32 - 1
+	);
 
-	if (err != ESP_OK) {
-		ESP_LOGW(LOG_TAG, "Failed to read host_wifi_ssid with reason %s", esp_err_to_name(err));
+	size_t host_wifi_pass_len;
+	char* host_wifi_pass_str = nvs_param_str(
+		nvs_pointer,
+		"host_wifi_pass",
+		&host_wifi_pass_len,
+		64 - 1
+	);
 
-		printf("Set %s: ", "host_wifi_ssid");
-		fflush(stdout);
+	while (!wifi_init_sta(host_wifi_ssid_str, host_wifi_pass_str, 3)) {
+		uart_printf("Would you like to reset Wi-Fi configs? y/n: ");
+		if (uart_prompt_yesno(10000)) {
+			free(host_wifi_ssid_str);
+			free(host_wifi_pass_str);
 
-		char* new_str = get_string(32, &str_len_host_wifi_ssid);
-
-		err = nvs_set_str(nvs_pointer, "host_wifi_ssid", new_str);
-		if (err != ESP_OK)
-			ESP_LOGE(LOG_TAG, "Failed to write host_wifi_ssid with reason %s", esp_err_to_name(err));
-
-		free(new_str);
+			host_wifi_ssid_str = nvs_param_cfg_str(nvs_pointer, "host_wifi_ssid", &host_wifi_ssid_len, 32 - 1);
+			host_wifi_pass_str = nvs_param_cfg_str(nvs_pointer, "host_wifi_pass", &host_wifi_pass_len, 64 - 1);
+		}
+		else
+			break;
 	}
-	char* str_val_host_wifi_ssid = malloc(str_len_host_wifi_ssid);
-	ESP_ERROR_CHECK(nvs_get_str(nvs_pointer, "host_wifi_ssid", str_val_host_wifi_ssid, &str_len_host_wifi_ssid));
-
-
-	size_t str_len_host_wifi_password;
-	char* str_val_host_wifi_password = malloc(65);
-	err = nvs_get_str(nvs_pointer, "host_wifi_password", str_val_host_wifi_password, &str_len_host_wifi_password);
-
-	if (err != ESP_OK) {
-		ESP_LOGW(LOG_TAG, "Failed to read host_wifi_password with reason %s", esp_err_to_name(err));
-
-		printf("Set %s: ", "host_wifi_password");
-		fflush(stdout);
-
-		char* new_str = get_string(64, &str_len_host_wifi_password);
-		strlcpy(str_val_host_wifi_password, new_str, 64);
-
-		err = nvs_set_str(nvs_pointer, "host_wifi_password", new_str);
-		if (err != ESP_OK)
-			ESP_LOGE(LOG_TAG, "Failed to write host_wifi_ssid with reason %s", esp_err_to_name(err));
-
-		free(new_str);
-	}
-
 	nvs_commit(nvs_pointer);
 	nvs_close(nvs_pointer);
 
-	wifi_init_sta(str_val_host_wifi_ssid, str_val_host_wifi_password, 3);
-
-	free(str_val_host_wifi_ssid);
-	free(str_val_host_wifi_password);
+	free(host_wifi_ssid_str);
+	free(host_wifi_pass_str);
 
 
 	esp_netif_t* curr_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");

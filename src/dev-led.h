@@ -64,27 +64,13 @@
 		#define LED_ACTIVE_LEVEL 1
 	#endif
 
-	/*
-	 * Prepare the board LED. Idempotent: the first call configures the GPIO (or
-	 * the RMT channel driving a WS2812 strip) and drives it to black.
-	 */
-	void led_init(void);
 
-	/*
-	 * Drive the LED to an unscaled RGB colour. Brightness is applied on top of
-	 * it, so the value set here survives later led_set_brightness() calls.
-	 * Blocks until an addressable LED has shifted the frame out.
-	 */
-	void led_set_color(uint8_t red, uint8_t green, uint8_t blue);
+void led_init(void);
+void led_set_color(uint8_t red, uint8_t green, uint8_t blue);
+void led_set_brightness(uint8_t brightness);
+uint8_t led_get_brightness(void);
+void led_off(void);
 
-	/* Scale the LED output: 0 is off, 255 is the colour as requested. */
-	void led_set_brightness(uint8_t brightness);
-
-	/* Brightness currently applied to led_set_color() calls. */
-	uint8_t led_get_brightness(void);
-
-	/* Shorthand for led_set_color(0, 0, 0). */
-	void led_off(void);
 #else
 	/* The interface stays callable when the LED is disabled at build time. */
 	#define led_init()                      ((void)0)

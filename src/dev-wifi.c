@@ -44,7 +44,7 @@ static void event_handler(void* arg, esp_event_base_t event_base, int32_t event_
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries) {
+bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries) {
 	s_wifi_event_group = xEventGroupCreate();
 	s_retry_num = 0;
 	s_retry_max = retries;
@@ -100,8 +100,12 @@ void wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 
 	if (bits & WIFI_CONNECTED_BIT) {
 		ESP_LOGI(LOG_TAG, "Connected to AP SSID: %s", wifi_ssid);
+		return true;
 	}
 	else if (bits & WIFI_FAIL_BIT) {
 		ESP_LOGI(LOG_TAG, "Failed to connect to SSID %s after %d retries", wifi_ssid, s_retry_max);
+		return false;
 	}
+
+	return false;
 }

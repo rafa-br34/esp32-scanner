@@ -75,7 +75,7 @@ static esp_err_t led_write(uint8_t red, uint8_t green, uint8_t blue) {
 }
 	#endif
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG macros expand into deeply nested blocks
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 static void led_render(void) {
 	if (!s_led_initialized) {
 		return;
@@ -143,7 +143,7 @@ static esp_err_t led_init_static(void) {
 	#endif
 
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG macros expand into deeply nested blocks
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void led_init(void) {
 	if (s_led_initialized) {
 		return;
