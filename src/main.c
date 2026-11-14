@@ -11,10 +11,14 @@
 #include <esp_event.h>
 #include <esp_log.h>
 
+#include "crypto-internet-checksum.h"
 #include "dev-led.h"
 #include "dev-nvs.h"
 #include "dev-wifi.h"
 #include "dev-uart.h"
+#include "stack-ethernet.h"
+#include "stack-tcp.h"
+#include "stack-ip.h"
 
 
 #include "lwip/opt.h"
@@ -31,6 +35,7 @@
 #include "lwip/tcpip.h"
 #include "esp_netif.h"
 #include "esp_netif_net_stack.h"
+#include "lwip/ip4_addr.h"
 #include <esp_private/wifi.h>
 
 const uint8_t ipv4_str[] = "E\000\001\034\000'\000\000>\021\367\311\300\250\000\310\300\250\001\310"
@@ -44,10 +49,13 @@ const uint8_t ipv4_str[] = "E\000\001\034\000'\000\000>\021\367\311\300\250\000\
 #include "lwip/sockets.h"
 #include "lwip/inet.h"
 
-#define UDP_TARGET_IP   "192.168.1.200" // ← Replace with your PC's IP
+#define UDP_TARGET_IP   "192.168.1.200"
 #define UDP_TARGET_PORT 3333
 #define UDP_BURST_COUNT 8
 #define UDP_PAYLOAD_LEN 256
+
+#define TCP_TARGET_IP   "192.168.1.200"
+#define TCP_FRAME_MIN_LEN 60 // Ethernet minimum without the FCS
 
 void send_raw_frame_via_lwip_pbuf(const uint8_t* dest_mac, const uint8_t* payload, uint16_t payload_len) {
 	// 1. Calculate total Ethernet frame length (14-byte header + payload)
@@ -103,55 +111,87 @@ retry:
 	pbuf_free(p);
 }
 
-void send_udp_burst(void) {
-	static int sock = -1;
-	static struct sockaddr_in dest_addr;
 
-	// --- One-time socket setup ---
-	if (sock < 0) {
-		sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-		if (sock < 0) {
-			ESP_LOGE("ESPSCAN", "UDP socket create failed: errno %d", errno);
-			return;
-		}
+void send_tcp_frame(ipv4_addr_t src_addr, ipv4_addr_t dst_addr) {
+	const size_t headers_len = sizeof(eth_hdr_t) + sizeof(ipv4_hdr_t) + sizeof(tcp_hdr_t);
+	// Ethernet's minimum frame is 60 bytes without the FCS, so pad short frames.
+	const size_t frame_len = headers_len < TCP_FRAME_MIN_LEN ? TCP_FRAME_MIN_LEN : headers_len;
 
-		memset(&dest_addr, 0, sizeof(dest_addr));
-		dest_addr.sin_family = AF_INET;
-		dest_addr.sin_port = htons(UDP_TARGET_PORT);
-		inet_pton(AF_INET, UDP_TARGET_IP, &dest_addr.sin_addr);
+	struct pbuf* buf = pbuf_alloc(PBUF_RAW, frame_len, PBUF_RAM);
+	if (buf == NULL) {
+		ESP_LOGE("ESPSCAN", "pbuf_alloc failed");
+		return;
 	}
 
-	// --- Payload ---
-	uint8_t payload[UDP_PAYLOAD_LEN];
-	for (int i = 0; i < UDP_PAYLOAD_LEN; i++) {
-		payload[i] = (uint8_t)(i & 0xFF);
+	memset(buf->payload, 0, frame_len);
+
+	eth_hdr_t* eth_hdr = (eth_hdr_t*)(buf->payload);
+	ipv4_hdr_t* ipv4_hdr = (ipv4_hdr_t*)(eth_hdr + 1);
+	tcp_hdr_t* tcp_hdr = (tcp_hdr_t*)(ipv4_hdr + 1);
+
+	// Ethernet
+	eth_hdr->ether_type = PP_HTONS(ETHTYPE_IP);
+	esp_wifi_get_mac(WIFI_IF_STA, (uint8_t*)&eth_hdr->src_mac);
+	memmove(&eth_hdr->dst_mac, "h4!\037X\v", 6);
+
+	// IPv4
+	ipv4_hdr->ver_ihl = ipv4_encode_ver_ihl(4, sizeof(ipv4_hdr_t) / 4);
+	ipv4_hdr->dscp_ecn = ipv4_encode_dscp_ecn(0, 0);
+	ipv4_hdr->total_length = htons(sizeof(ipv4_hdr_t) + sizeof(tcp_hdr_t));
+	ipv4_hdr->id = 0;
+	ipv4_hdr->flags_frag = htons(ipv4_encode_flags_offset(2, 0));
+	ipv4_hdr->ttl = 128;
+	ipv4_hdr->protocol = 6; // TCP
+	ipv4_hdr->checksum = 0;
+	ipv4_hdr->src_addr = src_addr;
+	ipv4_hdr->dst_addr = dst_addr;
+	// The checksum helpers fold 16-bit words straight out of memory, so on this
+	// little-endian target they already return network order: no htons here.
+	ipv4_hdr->checksum = internet_checksum_quick(ipv4_hdr, sizeof(ipv4_hdr_t));
+
+	// TCP
+	tcp_pseudo_hdr_t tcp_pseudo_hdr;
+
+	tcp_pseudo_hdr.src_addr = ipv4_hdr->src_addr.u32;
+	tcp_pseudo_hdr.dst_addr = ipv4_hdr->dst_addr.u32;
+	tcp_pseudo_hdr.zero = 0;
+	tcp_pseudo_hdr.proto = 6;
+	tcp_pseudo_hdr.pkt_len = htons(sizeof(tcp_hdr_t));
+	uint32_t checksum = internet_checksum_process(&tcp_pseudo_hdr, sizeof(tcp_pseudo_hdr), 0);
+
+	tcp_hdr->src_port = htons(0x3621);
+	tcp_hdr->dst_port = htons(0x6420);
+	tcp_hdr->seq_num = htonl(0xABCD1234);
+	tcp_hdr->ack_num = htonl(0x69670420);
+	tcp_hdr->data_off_flags = htons(tcp_encode_offset_control(5, TCP_FG_SYN));
+	tcp_hdr->window_size = htons(252);
+	tcp_hdr->checksum = 0x0000;
+	tcp_hdr->urgent_ptr = 0;
+
+	checksum = internet_checksum_process(tcp_hdr, sizeof(tcp_hdr_t), checksum);
+	tcp_hdr->checksum = internet_checksum_finalize(checksum);
+
+	size_t attempts = 0;
+retry:
+	attempts++;
+	esp_err_t err = esp_wifi_internal_tx(WIFI_IF_STA, buf->payload, buf->len);
+
+	if (err == ESP_ERR_NO_MEM && attempts < 8) {
+		vTaskDelay(1);
+		goto retry;
+	}
+	else if (err != ESP_OK) {
+		ESP_LOGE("ESPSCAN", "esp_wifi_internal_tx failed: %s", esp_err_to_name(err));
 	}
 
-	// --- Burst ---
-	for (int i = 0; i < UDP_BURST_COUNT; i++) {
-		payload[0] = (uint8_t)i; // sequence marker
+	if (attempts > 1)
+		ESP_LOGI("ESPSCAN", "esp_wifi_internal_tx worked after %u attempts", attempts);
 
-		int sent = sendto(sock, payload, UDP_PAYLOAD_LEN, 0, (struct sockaddr*)&dest_addr, sizeof(dest_addr));
-
-		if (sent < 0) {
-			if (errno == ENOMEM || errno == ENOBUFS) {
-				// TX buffers full — yield briefly and retry once.
-				vTaskDelay(pdMS_TO_TICKS(2));
-				sent = sendto(sock, payload, UDP_PAYLOAD_LEN, 0, (struct sockaddr*)&dest_addr, sizeof(dest_addr));
-			}
-
-			if (sent < 0) {
-				ESP_LOGE("ESPSCAN", "UDP send failed (seq %d): errno %d", i, errno);
-				// Don't hammer the stack if it's persistently full.
-				break;
-			}
-		}
-	}
+	pbuf_free(buf);
 }
 
-#define UART_PROMPT_TIMEOUT_MS 0 // 0 waits for input for as long as it takes
 
-
+// @todo We can do better than this
 char* nvs_param_cfg_str(nvs_handle_t nvs_ptr, const char* str_name, size_t* str_size, size_t max_size) {
 	char* new_str = malloc(max_size + 1);
 
@@ -162,7 +202,7 @@ char* nvs_param_cfg_str(nvs_handle_t nvs_ptr, const char* str_name, size_t* str_
 
 	uart_printf("Set %s: ", str_name);
 
-	const size_t length = uart_read_line_echo(new_str, max_size + 1, UART_PROMPT_TIMEOUT_MS);
+	const size_t length = uart_read_line_echo(new_str, max_size + 1, 0);
 	*str_size = length + 1;
 
 	esp_err_t err = nvs_set_str(nvs_ptr, str_name, new_str);
@@ -251,39 +291,26 @@ void app_main(void) {
 		return;
 	}
 
-	const uint8_t* dest_mac = (const uint8_t*)"h4!\037X\v";
-	const uint16_t total_len = sizeof(struct eth_hdr) + sizeof(ipv4_str);
+	esp_netif_ip_info_t ip_info;
+	ESP_ERROR_CHECK(esp_netif_get_ip_info(curr_netif, &ip_info));
 
-	// Buffer for one frame. Using a static buffer is fine here because
-	// esp_wifi_internal_tx copies the data.
-	static uint8_t frame_buffer[sizeof(struct eth_hdr) + sizeof(ipv4_str)] __attribute__((aligned(4)));
-	struct eth_hdr* eth_hdr = (struct eth_hdr*)frame_buffer;
+	ip4_addr_t tcp_target_addr;
+	if (!ip4addr_aton(TCP_TARGET_IP, &tcp_target_addr))
+		ESP_LOGE("ESPSCAN", "Invalid TCP target address %s", TCP_TARGET_IP);
 
-	// --- Build the Frame Once ---
-	SMEMCPY(&eth_hdr->dest, dest_mac, ETH_HWADDR_LEN);
-	// Use the STA MAC address. You can also get this via esp_wifi_get_mac().
-	// For a quick test, using a broadcast source or a dummy MAC is often acceptable,
-	// but providing the real STA MAC is safer.
-	uint8_t sta_mac[6];
-	esp_wifi_get_mac(WIFI_IF_STA, sta_mac);
-	SMEMCPY(&eth_hdr->src, sta_mac, ETH_HWADDR_LEN);
-
-	eth_hdr->type = PP_HTONS(CUSTOM_ETHERTYPE);
-
-	// Fill payload with a recognizable pattern
-	uint8_t* payload = frame_buffer + sizeof(struct eth_hdr);
-	SMEMCPY(payload, ipv4_str, sizeof(ipv4_str));
+	// Source is whatever DHCP handed the STA, so replies come back here.
+	const ipv4_addr_t tcp_src_addr = { .u32 = ip_info.ip.addr };
+	const ipv4_addr_t tcp_dst_addr = { .u32 = tcp_target_addr.addr };
 
 	while (true) {
 		ESP_LOGI("ESPSCAN", "Begin burst");
 		led_set_color(16, 0, 0);
 		for (size_t i = 0; i < 1024 * 8; i++) {
-			//send_raw_ethernet_burst(dest_mac);
-			send_raw_frame_via_lwip_pbuf(dest_mac, payload, total_len);
+			//send_raw_frame_via_lwip_pbuf(dest_mac, payload, total_len);
+			send_tcp_frame(tcp_src_addr, tcp_dst_addr);
 		}
 
 		ESP_LOGI("ESPSCAN", "Cooldown");
-		send_udp_burst();
 		led_set_color(16, 32, 0);
 		vTaskDelay(pdMS_TO_TICKS(1000 * 5));
 	}

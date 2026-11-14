@@ -16,8 +16,15 @@ typedef struct __attribute__((packed)) {
 	uint16_t window_size;
 	uint16_t checksum;
 	uint16_t urgent_ptr;
-} tcp_header_t;
+} tcp_hdr_t;
 
+typedef struct __attribute__((packed)) {
+	uint32_t src_addr;
+	uint32_t dst_addr;
+	uint8_t zero;
+	uint8_t proto;
+	uint16_t pkt_len;
+} tcp_pseudo_hdr_t;
 
 #define TCP_MAX_MSS_V4 (576 - 40)
 #define TCP_MAX_MSS_V6 (1280 - 60)
@@ -38,12 +45,12 @@ enum tcp_flags {
 };
 
 
-static inline uint16_t tcp_encode_offset_control(uint_fast16_t offset, uint_fast8_t control) {
+static inline uint16_t tcp_encode_offset_control(uint16_t offset, uint8_t control) {
 	return (uint16_t)(((offset & 0x000Fu) << 12) |
 					  (control & 0x0FFFu));
 }
 
-static inline void tcp_decode_offset_control(uint16_t value, uint_fast16_t* offset, uint_fast8_t* control) {
+static inline void tcp_decode_offset_control(uint16_t value, uint16_t* offset, uint8_t* control) {
 	if (offset) *offset = (value & 0xF000u) >> 12;
 	if (control) *control = value & 0x0FFFu;
 }

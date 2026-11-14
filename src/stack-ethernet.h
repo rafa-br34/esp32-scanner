@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-_ESP32SCAN_DEF(mac_addr_t, union);
-union __attribute__((packed)) mac_addr_t {
+_ESP32SCAN_DEF(eth_addr_t, union);
+union __attribute__((packed)) eth_addr_t {
 	struct {
 		uint16_t a, b, c;
 	} u16;
@@ -17,8 +17,8 @@ union __attribute__((packed)) mac_addr_t {
 
 _ESP32SCAN_DEF(eth_hdr_t, struct);
 struct __attribute__((packed)) eth_hdr_t {
-	mac_addr_t dst_mac;
-	mac_addr_t src_mac;
+	eth_addr_t dst_mac;
+	eth_addr_t src_mac;
 	uint16_t ether_type;
 };
 
