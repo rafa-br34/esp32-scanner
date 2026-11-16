@@ -54,7 +54,7 @@ const uint8_t ipv4_str[] = "E\000\001\034\000'\000\000>\021\367\311\300\250\000\
 #define UDP_BURST_COUNT 8
 #define UDP_PAYLOAD_LEN 256
 
-#define TCP_TARGET_IP   "192.168.1.200"
+#define TCP_TARGET_IP     "192.168.1.200"
 #define TCP_FRAME_MIN_LEN 60 // Ethernet minimum without the FCS
 
 void send_raw_frame_via_lwip_pbuf(const uint8_t* dest_mac, const uint8_t* payload, uint16_t payload_len) {
@@ -115,7 +115,7 @@ retry:
 void send_tcp_frame(ipv4_addr_t src_addr, ipv4_addr_t dst_addr) {
 	const size_t headers_len = sizeof(eth_hdr_t) + sizeof(ipv4_hdr_t) + sizeof(tcp_hdr_t);
 	// Ethernet's minimum frame is 60 bytes without the FCS, so pad short frames.
-	const size_t frame_len = headers_len < TCP_FRAME_MIN_LEN ? TCP_FRAME_MIN_LEN : headers_len;
+	const size_t frame_len = headers_len; //headers_len < TCP_FRAME_MIN_LEN ? TCP_FRAME_MIN_LEN : headers_len;
 
 	struct pbuf* buf = pbuf_alloc(PBUF_RAW, frame_len, PBUF_RAM);
 	if (buf == NULL) {
@@ -145,8 +145,6 @@ void send_tcp_frame(ipv4_addr_t src_addr, ipv4_addr_t dst_addr) {
 	ipv4_hdr->checksum = 0;
 	ipv4_hdr->src_addr = src_addr;
 	ipv4_hdr->dst_addr = dst_addr;
-	// The checksum helpers fold 16-bit words straight out of memory, so on this
-	// little-endian target they already return network order: no htons here.
 	ipv4_hdr->checksum = internet_checksum_quick(ipv4_hdr, sizeof(ipv4_hdr_t));
 
 	// TCP
@@ -177,8 +175,11 @@ retry:
 	esp_err_t err = esp_wifi_internal_tx(WIFI_IF_STA, buf->payload, buf->len);
 
 	if (err == ESP_ERR_NO_MEM && attempts < 8) {
-		vTaskDelay(1);
+		vTaskDelay(2);
 		goto retry;
+	}
+	else if (err == ESP_ERR_WIFI_STATE) {
+		return;
 	}
 	else if (err != ESP_OK) {
 		ESP_LOGE("ESPSCAN", "esp_wifi_internal_tx failed: %s", esp_err_to_name(err));
@@ -240,7 +241,7 @@ void app_main(void) {
 	uart_init();
 
 	led_init();
-	led_set_color(64, 16, 0);
+	led_rgb_set_color(64, 16, 0);
 
 	nvs_init();
 
@@ -298,20 +299,19 @@ void app_main(void) {
 	if (!ip4addr_aton(TCP_TARGET_IP, &tcp_target_addr))
 		ESP_LOGE("ESPSCAN", "Invalid TCP target address %s", TCP_TARGET_IP);
 
-	// Source is whatever DHCP handed the STA, so replies come back here.
-	const ipv4_addr_t tcp_src_addr = { .u32 = ip_info.ip.addr };
-	const ipv4_addr_t tcp_dst_addr = { .u32 = tcp_target_addr.addr };
+	const ipv4_addr_t tcp_src_addr = {.u32 = ip_info.ip.addr};
+	const ipv4_addr_t tcp_dst_addr = {.u32 = tcp_target_addr.addr};
 
 	while (true) {
 		ESP_LOGI("ESPSCAN", "Begin burst");
-		led_set_color(16, 0, 0);
+		led_rgb_set_color(16, 0, 0);
 		for (size_t i = 0; i < 1024 * 8; i++) {
 			//send_raw_frame_via_lwip_pbuf(dest_mac, payload, total_len);
 			send_tcp_frame(tcp_src_addr, tcp_dst_addr);
 		}
 
 		ESP_LOGI("ESPSCAN", "Cooldown");
-		led_set_color(16, 32, 0);
+		led_rgb_set_color(16, 32, 0);
 		vTaskDelay(pdMS_TO_TICKS(1000 * 5));
 	}
 }

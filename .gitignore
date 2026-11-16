@@ -9,3 +9,7 @@ sdkconfig.*
 
 compile_commands.json
 __pycache__/
+
+
+pocs/
+poc/
