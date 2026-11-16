@@ -4,6 +4,7 @@
 #include "common.h"
 
 #include <stdint.h>
+#include <stddef.h>
 #include <sdkconfig.h>
 
 /*
@@ -21,9 +22,10 @@
 #endif
 
 /* Override board LED config here
-#define LED_GPIO <gpio>
-#define LED_TYPE <led_type>
-#define LED_ACTIVE_LEVEL <0|1>  // LED_TYPE_STATIC only
+#define LED_GPIO               8
+#define LED_TYPE               LED_TYPE_STATIC
+#define LED_ACTIVE_LEVEL       1   // LED_TYPE_STATIC only: 1 = high turns it on
+#define LED_STATIC_PWM_FREQ_HZ 5000 // LED_TYPE_STATIC only
 // */
 
 
@@ -64,20 +66,36 @@
 		#define LED_ACTIVE_LEVEL 1
 	#endif
 
+	#ifndef LED_STATIC_PWM_FREQ_HZ
+		#define LED_STATIC_PWM_FREQ_HZ 5000
+	#endif
+
+typedef struct {
+	uint8_t r, g, b;
+	uint32_t delay_us;
+} led_rgb_seq_t;
+
+typedef struct {
+	uint8_t brightness;
+	uint32_t delay_us;
+} led_static_seq_t;
 
 void led_init(void);
-void led_set_color(uint8_t red, uint8_t green, uint8_t blue);
-void led_set_brightness(uint8_t brightness);
-uint8_t led_get_brightness(void);
+void led_rgb_set_color(uint8_t r, uint8_t g, uint8_t b);
+void led_rgb_set_color_brightness(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness);
+void led_rgb_set_sequence(const led_rgb_seq_t* seq_val, size_t seq_size);
+void led_static_set_state(uint8_t brightness);
+void led_static_set_sequence(const led_static_seq_t* seq_val, size_t seq_size);
 void led_off(void);
 
 #else
-	/* The interface stays callable when the LED is disabled at build time. */
-	#define led_init()                      ((void)0)
-	#define led_set_color(red, green, blue) ((void)(red), (void)(green), (void)(blue))
-	#define led_set_brightness(brightness)  ((void)(brightness))
-	#define led_get_brightness()            ((uint8_t)0)
-	#define led_off()                       ((void)0)
+	#define led_init()                                            ((void)0)
+	#define led_rgb_set_color(red, green, blue)                   ((void)(red), (void)(green), (void)(blue))
+	#define led_rgb_set_color_brightness(red, green, blue, value) ((void)(red), (void)(green), (void)(blue), (void)(value))
+	#define led_rgb_set_sequence(seq_val, seq_size)               ((void)(seq_val), (void)(seq_size))
+	#define led_static_set_state(value)                           ((void)(value))
+	#define led_static_set_sequence(seq_val, seq_size)            ((void)(seq_val), (void)(seq_size))
+	#define led_off()                                             ((void)0)
 #endif
 
 

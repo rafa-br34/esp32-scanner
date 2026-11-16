@@ -12,11 +12,20 @@
 		#include <esp_rom_sys.h>
 		#include <soc/soc_caps.h>
 	#else
-		#include <driver/gpio.h>
+		#include <driver/ledc.h>
 	#endif
 
 
-	#define LED_BRIGHTNESS_FULL 255U
+	#define LED_BRIGHTNESS_FULL        255U
+	#define LED_BRIGHTNESS_SCALE(x, b) (uint8_t)(((uint16_t)(x) * (uint16_t)(b)) / (LED_BRIGHTNESS_FULL))
+
+	#if LED_TYPE == LED_TYPE_STATIC
+		// 8-bit duty matches the 0..255 brightness range one to one.
+		#define LED_STATIC_PWM_MODE       LEDC_LOW_SPEED_MODE
+		#define LED_STATIC_PWM_TIMER      LEDC_TIMER_0
+		#define LED_STATIC_PWM_CHANNEL    LEDC_CHANNEL_0
+		#define LED_STATIC_PWM_RESOLUTION LEDC_TIMER_8_BIT
+	#endif
 
 	#if LED_TYPE == LED_TYPE_WS2812
 		// One RMT tick is 100 ns, the unit the WS2812 timings below are given in.
@@ -32,8 +41,6 @@
 
 
 static bool s_led_initialized;
-static uint8_t s_led_brightness = LED_BRIGHTNESS_FULL;
-static uint8_t s_led_color[3]; // last requested colour, before brightness scaling
 
 	#if LED_TYPE == LED_TYPE_WS2812
 static rmt_channel_handle_t s_led_channel;
@@ -41,17 +48,13 @@ static rmt_encoder_handle_t s_led_encoder;
 	#endif
 
 
-static uint8_t led_scale(uint8_t value) {
-	return (uint8_t)(((uint16_t)value * s_led_brightness) / LED_BRIGHTNESS_FULL);
-}
-
 	#if LED_TYPE == LED_TYPE_WS2812
-// WS2812 pixels clock their bytes in GRB order, most significant bit first.
-static esp_err_t led_write(uint8_t red, uint8_t green, uint8_t blue) {
-	const uint8_t grb[3] = {green, red, blue};
+static esp_err_t led_rgb_write(uint8_t r, uint8_t g, uint8_t b) {
 	rmt_transmit_config_t transmit_config = {
 		.loop_count = 0,
 	};
+
+	const uint8_t grb[3] = {g, r, b}; // WS2812 pixels clock their bytes in GRB order, most significant bit first.
 
 	esp_err_t err = rmt_transmit(s_led_channel, s_led_encoder, grb, sizeof(grb), &transmit_config);
 	if (err != ESP_OK) {
@@ -63,25 +66,35 @@ static esp_err_t led_write(uint8_t red, uint8_t green, uint8_t blue) {
 		return err;
 	}
 
-	// Hold the line low so the strip latches the frame instead of chaining the
-	// next one onto it.
 	esp_rom_delay_us(LED_WS2812_RESET_US);
 	return ESP_OK;
 }
 	#else
-static esp_err_t led_write(uint8_t red, uint8_t green, uint8_t blue) {
-	bool lit = (red | green | blue) != 0;
-	return gpio_set_level(LED_GPIO, (uint32_t)(lit ? LED_ACTIVE_LEVEL : !LED_ACTIVE_LEVEL));
+static esp_err_t led_static_write(uint8_t brightness) {
+	// The PWM duty runs 0..255 like the brightness value, except on an active-low
+	// LED where it has to be inverted.
+	const uint32_t duty = LED_ACTIVE_LEVEL ? brightness : (LED_BRIGHTNESS_FULL - brightness);
+
+	esp_err_t err = ledc_set_duty(LED_STATIC_PWM_MODE, LED_STATIC_PWM_CHANNEL, duty);
+	if (err != ESP_OK) {
+		return err;
+	}
+
+	return ledc_update_duty(LED_STATIC_PWM_MODE, LED_STATIC_PWM_CHANNEL);
 }
 	#endif
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-static void led_render(void) {
+static void led_set_state(uint8_t col_r, uint8_t col_g, uint8_t col_b, uint8_t static_val) {
 	if (!s_led_initialized) {
 		return;
 	}
 
-	esp_err_t err = led_write(led_scale(s_led_color[0]), led_scale(s_led_color[1]), led_scale(s_led_color[2]));
+	#if LED_TYPE == LED_TYPE_WS2812
+	esp_err_t err = led_rgb_write(col_r, col_g, col_b);
+	#else
+	esp_err_t err = led_static_write(static_val);
+	#endif
 	if (err != ESP_OK) {
 		ESP_LOGE(LOG_TAG, "Failed to drive the LED: %s", esp_err_to_name(err));
 	}
@@ -130,15 +143,31 @@ static esp_err_t led_init_ws2812(void) {
 }
 	#else
 static esp_err_t led_init_static(void) {
-	gpio_config_t config = {
-		.pin_bit_mask = 1ULL << LED_GPIO,
-		.mode = GPIO_MODE_OUTPUT,
-		.pull_up_en = GPIO_PULLUP_DISABLE,
-		.pull_down_en = GPIO_PULLDOWN_DISABLE,
-		.intr_type = GPIO_INTR_DISABLE,
+	const ledc_timer_config_t timer_config = {
+		.speed_mode = LED_STATIC_PWM_MODE,
+		.duty_resolution = LED_STATIC_PWM_RESOLUTION,
+		.timer_num = LED_STATIC_PWM_TIMER,
+		.freq_hz = LED_STATIC_PWM_FREQ_HZ,
+		.clk_cfg = LEDC_AUTO_CLK,
 	};
 
-	return gpio_config(&config);
+	esp_err_t err = ledc_timer_config(&timer_config);
+	if (err != ESP_OK) {
+		return err;
+	}
+
+	const ledc_channel_config_t channel_config = {
+		.gpio_num = LED_GPIO,
+		.speed_mode = LED_STATIC_PWM_MODE,
+		.channel = LED_STATIC_PWM_CHANNEL,
+		.intr_type = LEDC_INTR_DISABLE,
+		.timer_sel = LED_STATIC_PWM_TIMER,
+		// Start at the off duty so an active-low LED does not flash on init.
+		.duty = LED_ACTIVE_LEVEL ? 0 : LED_BRIGHTNESS_FULL,
+		.hpoint = 0,
+	};
+
+	return ledc_channel_config(&channel_config);
 }
 	#endif
 
@@ -156,33 +185,35 @@ void led_init(void) {
 	#endif
 
 	if (err != ESP_OK) {
-		ESP_LOGE(LOG_TAG, "Failed to initialise the LED on GPIO %d: %s", LED_GPIO, esp_err_to_name(err));
+		ESP_LOGE(LOG_TAG, "Failed to initialize the LED on GPIO %d: %s", LED_GPIO, esp_err_to_name(err));
 		return;
 	}
 
 	s_led_initialized = true;
-	led_render();
+	led_set_state(0, 0, 0, 0);
 	ESP_LOGI(LOG_TAG, "Initialized LED");
 }
 
-void led_set_color(uint8_t red, uint8_t green, uint8_t blue) {
-	s_led_color[0] = red;
-	s_led_color[1] = green;
-	s_led_color[2] = blue;
-	led_render();
+void led_rgb_set_color_brightness(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness) {
+	led_set_state(
+		LED_BRIGHTNESS_SCALE(r, brightness),
+		LED_BRIGHTNESS_SCALE(g, brightness),
+		LED_BRIGHTNESS_SCALE(b, brightness),
+		0
+	);
 }
 
-void led_set_brightness(uint8_t brightness) {
-	s_led_brightness = brightness;
-	led_render();
+void led_rgb_set_color(uint8_t r, uint8_t g, uint8_t b) {
+	led_set_state(r, g, b, 0);
 }
 
-uint8_t led_get_brightness(void) {
-	return s_led_brightness;
+void led_static_set_state(uint8_t brightness) {
+	led_set_state(0, 0, 0, brightness);
 }
+
 
 void led_off(void) {
-	led_set_color(0, 0, 0);
+	led_set_state(0, 0, 0, 0);
 }
 
 #endif
