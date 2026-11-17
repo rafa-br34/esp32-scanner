@@ -1,0 +1,48 @@
+#ifndef _INC_ESP32_SCANNER_SCAN
+#define _INC_ESP32_SCANNER_SCAN
+
+#include "common.h"
+#include "ctrl-portrange.h"
+#include "ctrl-ipv4range.h"
+#include "ctrl-ipv6range.h"
+#include "stack-ip.h"
+#include "stack-ethernet.h"
+#include "stack-tcp.h"
+#include "crypto-xxhash32.h"
+
+#include <stdint.h>
+#include <stddef.h>
+
+#include <lwip/pbuf.h>
+#include <lwip/prot/ip.h>
+
+
+typedef enum {
+	RX_FLAGS_CAPTURE = _SCN_BIT(0),
+	RX_FLAGS_FORWARD = _SCN_BIT(1),
+} scan_rx_flags_t;
+
+
+typedef struct {
+	struct pbuf* packet_buffer;
+	uint32_t cookie_entropy; // Choosen at the beginning of every scan
+
+	port_range_t port_range;
+
+	volatile uint32_t rx_flags;
+	volatile uint16_t rx_desired_ether_type;
+	volatile uint16_t rx_desired_min_pkt_size; // ENSURE that this value is correct, may read out of bounds otherwise
+	volatile uint8_t rx_desired_ip_nexthdr;
+
+	volatile uint32_t rx_stat_total;     // Total packets received
+	volatile uint32_t rx_stat_forwarded; // Total packets enqueued
+	volatile uint32_t rx_stat_rejected;  // Total packets that got rejected (unwanted)
+	volatile uint32_t rx_stat_discarded; // Total packets that got discared (destroyed)
+	volatile uint32_t rx_stat_failures;  // Total packets that failed to enqueue
+} scan_state_t;
+
+
+void scan_l2_hook_init(void);
+
+
+#endif

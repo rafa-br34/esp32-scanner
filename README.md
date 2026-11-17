@@ -38,8 +38,6 @@ For instance while XXHash32 is not in any way cryptographically secure it doesn'
 
 ### CBOR Schema
 
-
-
 ### Status LED
 
 If your board has a built-in LED it can be configured ([src/dev-led.h](src/dev-led.h)) to display the current system status.  
@@ -73,10 +71,11 @@ All communication to the SoC except initial setup is done via CBOR
 
 While this works, it leaves a lot to be desired, namely:
 
-- [ ] IPv6 and other protocols.
-- [ ] W5500 wired ethernet IC support.
-- [ ] Heuristic based scanning.
-- [ ] 802.11 stack optimizations.
+- Currently the stack is half in-house and half lwIP.
+- IPv6 and other protocols.
+- W5500 wired ethernet IC support.
+- Heuristic based scanning.
+- 802.11 stack optimizations.
 
 ## References
 

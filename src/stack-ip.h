@@ -85,8 +85,8 @@ static inline void ipv4_decode_flags_offset(uint16_t value, uint8_t* flags, uint
  *
  */
 
-_ESP32SCAN_DEF(ipv6_addr_t, union);
-union __attribute__((packed)) ipv6_addr_t {
+
+typedef union __attribute__((packed)) {
 	struct {
 		uint16_t a, b, c, d, e, f, g, h;
 	} u16;
@@ -94,7 +94,7 @@ union __attribute__((packed)) ipv6_addr_t {
 		uint32_t a, b, c, d;
 	} u32;
 	uint8_t bytes[16];
-};
+} ipv6_addr_t;
 
 
 struct __attribute__((packed)) ipv6_pseudo_hdr_t {

@@ -6,21 +6,26 @@
 #include <stddef.h>
 #include <stdint.h>
 
-_ESP32SCAN_DEF(eth_addr_t, union);
-union __attribute__((packed)) eth_addr_t {
+
+typedef union __attribute__((packed)) {
 	struct {
 		uint16_t a, b, c;
 	} u16;
 
 	uint8_t bytes[6];
+} eth_addr_t;
+
+enum eth_ether_type_t {
+	ETHER_TYPE_IPV4 = 0x0800,
+	ETHER_TYPE_ARP = 0x0806,
+	ETHER_TYPE_IPV6 = 0x86DD,
 };
 
-_ESP32SCAN_DEF(eth_hdr_t, struct);
-struct __attribute__((packed)) eth_hdr_t {
+typedef struct __attribute__((packed)) {
 	eth_addr_t dst_mac;
 	eth_addr_t src_mac;
 	uint16_t ether_type;
-};
+} eth_hdr_t;
 
 
 #endif

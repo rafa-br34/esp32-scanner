@@ -16,6 +16,7 @@
 #include "dev-nvs.h"
 #include "dev-wifi.h"
 #include "dev-uart.h"
+#include "main-scan.h"
 #include "stack-ethernet.h"
 #include "stack-tcp.h"
 #include "stack-ip.h"
@@ -294,6 +295,10 @@ void app_main(void) {
 
 	esp_netif_ip_info_t ip_info;
 	ESP_ERROR_CHECK(esp_netif_get_ip_info(curr_netif, &ip_info));
+
+	/* Take over the STA L2 receive path: from here on the driver calls our
+	 * hook instead of handing frames straight to lwIP. */
+	scan_l2_hook_init();
 
 	ip4_addr_t tcp_target_addr;
 	if (!ip4addr_aton(TCP_TARGET_IP, &tcp_target_addr))

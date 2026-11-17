@@ -29,19 +29,20 @@ typedef struct __attribute__((packed)) {
 #define TCP_MAX_MSS_V4 (576 - 40)
 #define TCP_MAX_MSS_V6 (1280 - 60)
 
+
 enum tcp_flags {
-	TCP_FG_FIN = BIT(0),
-	TCP_FG_SYN = BIT(1),
-	TCP_FG_RST = BIT(2),
-	TCP_FG_PSH = BIT(3),
-	TCP_FG_ACK = BIT(4),
-	TCP_FG_URG = BIT(5),
-	TCP_FG_ECE = BIT(6),
-	TCP_FG_CWR = BIT(7),
-	TCP_FG_AE = BIT(8),
-	TCP_FG_RESERVED_0 = BIT(9),
-	TCP_FG_RESERVED_1 = BIT(10),
-	TCP_FG_RESERVED_2 = BIT(11),
+	TCP_FG_FIN = _SCN_BIT(0),
+	TCP_FG_SYN = _SCN_BIT(1),
+	TCP_FG_RST = _SCN_BIT(2),
+	TCP_FG_PSH = _SCN_BIT(3),
+	TCP_FG_ACK = _SCN_BIT(4),
+	TCP_FG_URG = _SCN_BIT(5),
+	TCP_FG_ECE = _SCN_BIT(6),
+	TCP_FG_CWR = _SCN_BIT(7),
+	TCP_FG_AE = _SCN_BIT(8),
+	TCP_FG_RESERVED_0 = _SCN_BIT(9),
+	TCP_FG_RESERVED_1 = _SCN_BIT(10),
+	TCP_FG_RESERVED_2 = _SCN_BIT(11),
 };
 
 
