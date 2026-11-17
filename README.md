@@ -6,6 +6,11 @@
   - [Table of contents](#table-of-contents)
   - [Overview](#overview)
   - [Motivation](#motivation)
+  - [Usage](#usage)
+    - [CBOR Schema](#cbor-schema)
+    - [Status LED](#status-led)
+    - [Addressable LEDs](#addressable-leds)
+    - [Static LEDs](#static-leds)
   - [Moving forward](#moving-forward)
   - [References](#references)
 
@@ -29,18 +34,56 @@ It reimplements many features similar to Masscan, of course, some compromises ne
 Now many of these features being downgraded are not exactly a big deal.  
 For instance while XXHash32 is not in any way cryptographically secure it doesn't really matter since TCP connections usually do not last more than 6 packets (3 handshake, 2 data). Empirical tests also have shown can perform 2-3x better than SipHash24 in RISC-V.
 
+## Usage
+
+### CBOR Schema
+
+
+
+### Status LED
+
+If your board has a built-in LED it can be configured ([src/dev-led.h](src/dev-led.h)) to display the current system status.  
+It is of course, also possible to add an external LED if desired.
+
+### Addressable LEDs
+
+The following list defines the meaning for LED behavior:
+
+| Behavior                          |        Meaning                           |
+|-----------------------------------|------------------------------------------|
+| Constant red                      | Config/network failure, needs re-config. |
+| Constant green                    | Operational, waiting tasks.              |
+| Blue, evolving brightness         | Operational, scan ongoing.               |
+
+
+### Static LEDs
+
+The following list defines the meaning for LED behavior:
+
+| Behavior                          |        Meaning                           |
+|-----------------------------------|------------------------------------------|
+| Off w/10ms pulses every second    | Config/network failure, needs re-config. |
+| 1 blinks/sec, 50% brightness      | Operational, waiting tasks.              |
+| 4 blinks/sec, evolving brightness | Operational, scan ongoing.               |
+
+
+All communication to the SoC except initial setup is done via CBOR
+
 ## Moving forward
 
 While this works, it leaves a lot to be desired, namely:
 
-- IPv6 and other protocols.
-- Heuristic based scanning.
-- 802.11 stack optimizations.
-- W5500 wired ethernet IC support.
+- [ ] IPv6 and other protocols.
+- [ ] W5500 wired ethernet IC support.
+- [ ] Heuristic based scanning.
+- [ ] 802.11 stack optimizations.
 
 ## References
 
 The following references were used while building this project:
 
-- [ESP-IDF Programming Guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/index.html)
-- [IEEE Std 802.11™‐2020](https://ieeexplore.ieee.org/document/9999411) [PDF](https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=9363693)
+- [Masscan](https://github.com/robertdavidgraham/masscan) (BlackRock, cookie encoding, and many more)
+- [ESP-IDF Programming Guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/index.html) (ESP32 docs)
+- [py-wg](https://github.com/rafa-br34/py-wg) (Quick recap on packet encoding)
+- My older network related projects (Some of the C structs were taken from them)
+- [RFC 9741](https://www.rfc-editor.org/info/rfc9741/), [IANA CDDL assignments](https://www.iana.org/assignments/cddl) (CDDL references)
