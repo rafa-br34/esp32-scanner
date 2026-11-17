@@ -1,5 +1,0 @@
-#ifndef _INC_ESP32_SCANNER_SCAN
-#define _INC_ESP32_SCANNER_SCAN
-
-
-#endif

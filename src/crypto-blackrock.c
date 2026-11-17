@@ -6,9 +6,9 @@
 #include <stdint.h>
 #include <math.h>
 
-#include "crypto-blackrock32.h"
+#include "crypto-blackrock.h"
 
-static const uint8_t BLACKROCK32_SBOX[256] = {
+static const uint8_t BLACKROCK_SBOX[256] = {
 	// clang-format off
 	0x91, 0x58, 0xB3, 0x31, 0x6C, 0x33, 0xDA, 0x88,
 	0x57, 0xDD, 0x8C, 0xF2, 0x29, 0x5A, 0x08, 0x9F,
@@ -59,10 +59,10 @@ static inline uint32_t round32(size_t round, uint32_t idx, uint32_t seed) {
 
 	idx ^= rotl32(seed, round);
 
-	x = (uint32_t)BLACKROCK32_SBOX[(idx) & 0xFF];
-	x |= (uint32_t)BLACKROCK32_SBOX[(idx >> 8) & 0xFF] << 8;
-	x |= (uint32_t)BLACKROCK32_SBOX[(idx >> 16) & 0xFF] << 16;
-	x |= (uint32_t)BLACKROCK32_SBOX[(idx >> 24) & 0xFF] << 24;
+	x = (uint32_t)BLACKROCK_SBOX[(idx) & 0xFF];
+	x |= (uint32_t)BLACKROCK_SBOX[(idx >> 8) & 0xFF] << 8;
+	x |= (uint32_t)BLACKROCK_SBOX[(idx >> 16) & 0xFF] << 16;
+	x |= (uint32_t)BLACKROCK_SBOX[(idx >> 24) & 0xFF] << 24;
 
 	// Finalize the avalanche (MurmurHash3 finalizer)
 	x ^= x >> 16;
@@ -211,6 +211,141 @@ uint32_t blackrock32_unshuffle(const struct blackrock32* br, uint32_t m) {
 
 	while ((uint64_t)c >= br->limit)
 		c = decrypt32(br->rounds, br->a, br->b, c, br->seed);
+
+	return c;
+}
+/* -------------------------------------------------------------- 64-bit --- */
+
+/*
+ * A 64-bit limit cannot use the 32-bit split (a*b would overflow), so the
+ * halves are chosen as close to sqrt(limit) as 32-bit integers allow: the
+ * rounds then stay 32-bit, and the split/join is the only wide arithmetic.
+ */
+
+static inline uint64_t isqrt64(uint64_t n) {
+	uint64_t root = 0;
+	uint64_t bit = (uint64_t)1 << 62;
+
+	while (bit > n)
+		bit >>= 2;
+
+	while (bit) {
+		if (n >= root + bit) {
+			n -= root + bit;
+			root = (root >> 1) + bit;
+		}
+		else {
+			root >>= 1;
+		}
+
+		bit >>= 2;
+	}
+
+	return root;
+}
+
+/* (l + f) mod, with l < 2^32 and f % mod < mod.  The 32-bit reference does
+ * this in uint32_t, which is safe there only because a and b are at most
+ * sqrt(2^32) = 65536; with 64-bit limits a and b can be up to 2^32-1, so the
+ * sum needs 64 bits and the reduction is a genuine 64-bit modulo.  Skipping it
+ * makes the permutation non-invertible for a != b. */
+static inline uint32_t mod_add(uint32_t l, uint32_t f, uint32_t mod) {
+	return (uint32_t)(((uint64_t)l + (f % mod)) % mod);
+}
+
+static inline uint64_t encrypt64(
+	size_t rounds,
+	uint32_t a,
+	uint32_t b,
+	uint64_t m,
+	uint32_t seed
+) {
+	uint32_t l_half = (uint32_t)(m % a);
+	uint32_t r_half = (uint32_t)(m / a);
+
+	for (size_t j = 1; j <= rounds; j++) {
+		uint32_t f = round32(j, r_half, seed);
+		uint32_t tmp = mod_add(l_half, f, (j & 1) ? a : b);
+
+		l_half = r_half;
+		r_half = tmp;
+	}
+
+	return (rounds & 1) ? (uint64_t)a * l_half + r_half : (uint64_t)a * r_half + l_half;
+}
+
+static inline uint64_t decrypt64(
+	size_t rounds,
+	uint32_t a,
+	uint32_t b,
+	uint64_t m,
+	uint32_t seed
+) {
+	uint32_t l_half;
+	uint32_t r_half;
+	uint32_t tmp;
+
+	if (rounds & 1) {
+		r_half = (uint32_t)(m % a);
+		l_half = (uint32_t)(m / a);
+	}
+	else {
+		l_half = (uint32_t)(m % a);
+		r_half = (uint32_t)(m / a);
+	}
+
+	for (size_t j = rounds; j >= 1; j--) {
+		uint32_t f = round32(j, l_half, seed);
+		uint32_t mod = (j & 1) ? a : b;
+
+		tmp = f % mod;
+		tmp = (r_half >= tmp) ? (r_half - tmp) : (mod - ((tmp - r_half) % mod));
+		if (tmp == mod)
+			tmp = 0;
+
+		r_half = l_half;
+		l_half = tmp;
+	}
+
+	return (uint64_t)a * r_half + l_half;
+}
+
+void blackrock64_init(struct blackrock64* br, uint64_t limit, uint32_t seed, size_t rounds) {
+	assert(limit > 0 && "Limit must be above 0");
+
+	uint64_t a = isqrt64(limit);
+	uint64_t b;
+
+	if (a == 0)
+		a = 1;
+
+	b = limit / a + (limit % a != 0);
+
+	/* a*b >= limit by construction and a*b < limit + a, so both halves fit in
+	 * 32 bits for every limit up to (2^32-1)^2 ~ 1.8e19 */
+	assert(a <= 0xFFFFFFFFu && b <= 0xFFFFFFFFu && "Limit too large for blackrock64");
+
+	br->limit = limit;
+	br->a = (uint32_t)a;
+	br->b = (uint32_t)b;
+	br->seed = seed;
+	br->rounds = rounds;
+}
+
+uint64_t blackrock64_shuffle(const struct blackrock64* br, uint64_t m) {
+	uint64_t c = encrypt64(br->rounds, br->a, br->b, m, br->seed);
+
+	while (c >= br->limit)
+		c = encrypt64(br->rounds, br->a, br->b, c, br->seed);
+
+	return c;
+}
+
+uint64_t blackrock64_unshuffle(const struct blackrock64* br, uint64_t m) {
+	uint64_t c = decrypt64(br->rounds, br->a, br->b, m, br->seed);
+
+	while (c >= br->limit)
+		c = decrypt64(br->rounds, br->a, br->b, c, br->seed);
 
 	return c;
 }

@@ -11,6 +11,7 @@
 #define STRINGIFY_HELPER(x) #x
 #define STRINGIFY(x)        STRINGIFY_HELPER(x)
 #define LOG_TAG             "esp32scan/" __FILE_NAME__ ":" STRINGIFY(__LINE__)
+#define LOG_TAG_NAME(name)  "esp32scan/" __FILE_NAME__ ":" STRINGIFY(__LINE__) " <" name ">"
 
 #ifndef BIT
 	#define BIT(x) (1UL << (x))
