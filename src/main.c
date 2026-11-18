@@ -241,14 +241,13 @@ char* nvs_param_str(nvs_handle_t nvs_ptr, const char* str_name, size_t* str_size
 
 void app_main(void) {
 	led_init();
-	led_rgb_set_color(64, 16, 0);
+	led_rgb_set_color(led_scale_rgb(32, 32, 0));
 	led_static_set_state(128);
 
 	uart_init();
 	nvs_init();
 
-
-	esp_fill_random();
+	xorwow_hw_rng_init(&g_xorwow_state);
 
 	nvs_handle_t nvs_pointer;
 	esp_err_t err = nvs_open("espscan", NVS_READWRITE, &nvs_pointer);
@@ -293,20 +292,20 @@ void app_main(void) {
 
 	esp_netif_t* curr_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
 	if (curr_netif == NULL) {
-		ESP_LOGE("ESPSCAN", "Failed to get Wi-Fi STA netif handle");
+		ESP_LOGE(LOG_TAG, "Failed to get Wi-Fi STA netif handle");
 		return;
 	}
 
 	esp_netif_ip_info_t ip_info;
 	ESP_ERROR_CHECK(esp_netif_get_ip_info(curr_netif, &ip_info));
 
-	/* Take over the STA L2 receive path: from here on the driver calls our
-	 * hook instead of handing frames straight to lwIP. */
+	// Take over the STA L2 receive path
 	scan_l2_hook_init();
 
+	/*
 	ip4_addr_t tcp_target_addr;
 	if (!ip4addr_aton(TCP_TARGET_IP, &tcp_target_addr))
-		ESP_LOGE("ESPSCAN", "Invalid TCP target address %s", TCP_TARGET_IP);
+		ESP_LOGE(LOG_TAG, "Invalid TCP target address %s", TCP_TARGET_IP);
 
 	const ipv4_addr_t tcp_src_addr = {.u32 = ip_info.ip.addr};
 	const ipv4_addr_t tcp_dst_addr = {.u32 = tcp_target_addr.addr};
@@ -323,4 +322,5 @@ void app_main(void) {
 		led_rgb_set_color(16, 32, 0);
 		vTaskDelay(pdMS_TO_TICKS(1000 * 5));
 	}
+	*/
 }

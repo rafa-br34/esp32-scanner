@@ -51,16 +51,16 @@ static rmt_encoder_handle_t s_led_encoder;
 static esp_err_t led_rgb_write(uint8_t r, uint8_t g, uint8_t b) {
 	const uint8_t grb[3] = {g, r, b}; // WS2812 pixels clock their bytes in GRB order, most significant bit first.
 
-	rmt_transmit_config_t transmit_config = {.loop_count = 0};
+	rmt_transmit_config_t transmit_config = {
+		.loop_count = 0
+	};
 	esp_err_t err = rmt_transmit(s_led_channel, s_led_encoder, grb, sizeof(grb), &transmit_config);
-	if (err != ESP_OK) {
+	if (err != ESP_OK)
 		return err;
-	}
 
 	err = rmt_tx_wait_all_done(s_led_channel, LED_WS2812_TX_TIMEOUT_MS);
-	if (err != ESP_OK) {
+	if (err != ESP_OK)
 		return err;
-	}
 
 	esp_rom_delay_us(LED_WS2812_RESET_US);
 	return ESP_OK;

@@ -70,6 +70,31 @@
 		#define LED_STATIC_PWM_FREQ_HZ 5000
 	#endif
 
+	#if LED_TYPE == LED_TYPE_WS2812
+		#define LED_INTENSITY_R  ((390u + 420u) / 2u)
+		#define LED_INTENSITY_G  ((660u + 720u) / 2u)
+		#define LED_INTENSITY_B  ((180u + 200u) / 2u)
+		#define LED_INTENSITY_LO LED_INTENSITY_B
+		#define LED_INTENSITY_HI LED_INTENSITY_G
+	#else
+		#define LED_INTENSITY_R  1u
+		#define LED_INTENSITY_G  1u
+		#define LED_INTENSITY_B  1u
+		#define LED_INTENSITY_LO 1u
+		#define LED_INTENSITY_HI 1u
+	#endif
+
+	#define LED_SCALE_COL_U32(v, i) (((uint32_t)(v) * LED_INTENSITY_LO + (i) / 2u) / (i))
+	#define LED_SCALE_COL(v, i)     (LED_SCALE_COL_U32(v, i) > 0xFFu ? 0xFFu : (uint8_t)LED_SCALE_COL_U32(v, i))
+	#define LED_SCALE_COL_R(v)      LED_SCALE_COL(v, LED_INTENSITY_R)
+	#define LED_SCALE_COL_G(v)      LED_SCALE_COL(v, LED_INTENSITY_G)
+	#define LED_SCALE_COL_B(v)      LED_SCALE_COL(v, LED_INTENSITY_B)
+	#define led_scale_rgb(r, g, b)  led_scale_r(r), led_scale_r(g), led_scale_r(b)
+
+static inline __attribute__((always_inline)) uint8_t led_scale_r(uint8_t r) { return LED_SCALE_COL_R(r); }
+static inline __attribute__((always_inline)) uint8_t led_scale_g(uint8_t g) { return LED_SCALE_COL_G(g); }
+static inline __attribute__((always_inline)) uint8_t led_scale_b(uint8_t b) { return LED_SCALE_COL_B(b); }
+
 void led_init(void);
 void led_rgb_set_color(uint8_t r, uint8_t g, uint8_t b);
 void led_rgb_set_color_brightness(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness);
@@ -77,12 +102,15 @@ void led_static_set_state(uint8_t brightness);
 void led_off(void);
 
 #else
-	#define led_init()                                            ((void)0)
-	#define led_rgb_set_color(red, green, blue)                   ((void)(red), (void)(green), (void)(blue))
-	#define led_rgb_set_color_brightness(red, green, blue, value) ((void)(red), (void)(green), (void)(blue), (void)(value))
-	#define led_static_set_state(value)                           ((void)(value))
-	#define led_off()                                             ((void)0)
+	#define led_scale_r(r)                               ((void)r)
+	#define led_scale_g(g)                               ((void)g)
+	#define led_scale_b(b)                               ((void)b)
+	#define led_scale_rgb(r, g, b)                       ((void)(r), (void)(g), (void)(b))
+	#define led_init()                                   ((void)0)
+	#define led_rgb_set_color(r, g, b)                   ((void)(r), (void)(g), (void)(b))
+	#define led_rgb_set_color_brightness(r, g, b, value) ((void)(r), (void)(g), (void)(b), (void)(value))
+	#define led_static_set_state(value)                  ((void)(value))
+	#define led_off()                                    ((void)0)
 #endif
-
 
 #endif

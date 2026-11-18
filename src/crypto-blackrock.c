@@ -6,9 +6,12 @@
 #include <stdint.h>
 #include <math.h>
 
+#include <esp_attr.h>
+
 #include "crypto-blackrock.h"
 
-static const uint8_t BLACKROCK_SBOX[256] = {
+// Keep in DRAM since DROM is slower
+DRAM_ATTR static const uint8_t BLACKROCK_SBOX[256] = {
 	// clang-format off
 	0x91, 0x58, 0xB3, 0x31, 0x6C, 0x33, 0xDA, 0x88,
 	0x57, 0xDD, 0x8C, 0xF2, 0x29, 0x5A, 0x08, 0x9F,
@@ -156,7 +159,7 @@ static inline uint32_t isqrt32(uint32_t n) {
 }
 
 
-void blackrock32_init(struct blackrock32* br, uint32_t limit, uint32_t seed, size_t rounds) {
+void blackrock32_init(blackrock32_t* br, uint32_t limit, uint32_t seed, size_t rounds) {
 	assert(limit > 0 && "Limit must be above 0");
 
 	uint32_t a;
@@ -197,7 +200,7 @@ void blackrock32_init(struct blackrock32* br, uint32_t limit, uint32_t seed, siz
 	br->rounds = rounds;
 }
 
-uint32_t blackrock32_shuffle(const struct blackrock32* br, uint32_t m) {
+uint32_t blackrock32_shuffle(const blackrock32_t* br, uint32_t m) {
 	uint32_t c = encrypt32(br->rounds, br->a, br->b, m, br->seed);
 
 	while ((uint64_t)c >= br->limit)
@@ -206,7 +209,7 @@ uint32_t blackrock32_shuffle(const struct blackrock32* br, uint32_t m) {
 	return c;
 }
 
-uint32_t blackrock32_unshuffle(const struct blackrock32* br, uint32_t m) {
+uint32_t blackrock32_unshuffle(const blackrock32_t* br, uint32_t m) {
 	uint32_t c = decrypt32(br->rounds, br->a, br->b, m, br->seed);
 
 	while ((uint64_t)c >= br->limit)
@@ -310,7 +313,7 @@ static inline uint64_t decrypt64(
 	return (uint64_t)a * r_half + l_half;
 }
 
-void blackrock64_init(struct blackrock64* br, uint64_t limit, uint32_t seed, size_t rounds) {
+void blackrock64_init(blackrock64_t* br, uint64_t limit, uint32_t seed, size_t rounds) {
 	assert(limit > 0 && "Limit must be above 0");
 
 	uint64_t a = isqrt64(limit);
@@ -321,9 +324,7 @@ void blackrock64_init(struct blackrock64* br, uint64_t limit, uint32_t seed, siz
 
 	b = limit / a + (limit % a != 0);
 
-	/* a*b >= limit by construction and a*b < limit + a, so both halves fit in
-	 * 32 bits for every limit up to (2^32-1)^2 ~ 1.8e19 */
-	assert(a <= 0xFFFFFFFFu && b <= 0xFFFFFFFFu && "Limit too large for blackrock64");
+	assert(a <= 0xFFFFFFFFu && b <= 0xFFFFFFFFu && "Limit too large for blackrock64_t");
 
 	br->limit = limit;
 	br->a = (uint32_t)a;
@@ -332,7 +333,7 @@ void blackrock64_init(struct blackrock64* br, uint64_t limit, uint32_t seed, siz
 	br->rounds = rounds;
 }
 
-uint64_t blackrock64_shuffle(const struct blackrock64* br, uint64_t m) {
+uint64_t blackrock64_shuffle(const blackrock64_t* br, uint64_t m) {
 	uint64_t c = encrypt64(br->rounds, br->a, br->b, m, br->seed);
 
 	while (c >= br->limit)
@@ -341,7 +342,7 @@ uint64_t blackrock64_shuffle(const struct blackrock64* br, uint64_t m) {
 	return c;
 }
 
-uint64_t blackrock64_unshuffle(const struct blackrock64* br, uint64_t m) {
+uint64_t blackrock64_unshuffle(const blackrock64_t* br, uint64_t m) {
 	uint64_t c = decrypt64(br->rounds, br->a, br->b, m, br->seed);
 
 	while (c >= br->limit)

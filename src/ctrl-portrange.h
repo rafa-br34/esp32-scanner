@@ -22,7 +22,7 @@
  * for index in [0, port_count), in ascending order.
  *
  * Randomizing the scan order is the caller's job (shuffle the *index*, e.g.
- * with blackrock32), so this file never needs to store a permutation.
+ * with blackrock32_t), so this file never needs to store a permutation.
  *
  *     port_range_spec_t specs[] = {{1, 1024}, {3306, 3306}, {8080, 8080}};
  *     port_range_t pr;

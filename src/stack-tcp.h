@@ -45,7 +45,7 @@ enum tcp_flags {
 	TCP_FG_RESERVED_2 = _SCN_BIT(11),
 };
 
-#define TCP_ENCODE_HDRSIZE_AND_FLAGS(hdrsize, flags) ((uint16_t)((((hdrsize) & 0x000Fu) << 12) | ((control) & 0x0FFFu)))
+#define TCP_ENCODE_HDRSIZE_AND_FLAGS(hdrsize, flags) ((uint16_t)((((hdrsize) & 0x000Fu) << 12) | ((flags) & 0x0FFFu)))
 #define TCP_DECODE_HDRSIZE(offset_and_flags)         (uint8_t)(((offset_and_flags) & 0xF000u) >> 12)
 #define TCP_DECODE_FLAGS(offset_and_flags)           (uint16_t)((offset_and_flags) & 0x0FFFu)
 

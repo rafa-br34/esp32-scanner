@@ -2,13 +2,17 @@
 #define _INC_ESP32_SCANNER_SCAN
 
 #include "common.h"
+#include "crypto-internet-checksum.h"
+#include "crypto-blackrock.h"
+#include "crypto-xorshift.h"
+#include "crypto-xxhash32.h"
 #include "ctrl-portrange.h"
 #include "ctrl-ipv4range.h"
 #include "ctrl-ipv6range.h"
 #include "stack-ip.h"
 #include "stack-ethernet.h"
 #include "stack-tcp.h"
-#include "crypto-xxhash32.h"
+
 
 #include <stdint.h>
 #include <stddef.h>
@@ -32,6 +36,10 @@ typedef struct {
 		ipv4range_t v4;
 		ipv6range_t v6;
 	} ip_range;
+	union {
+		ipv4_addr_t v4;
+		ipv6_addr_t v6;
+	} ip_src;
 
 	eth_addr_t eth_src;
 	eth_addr_t eth_dst;
@@ -48,9 +56,8 @@ typedef struct {
 	volatile uint32_t rx_stat_failures;  // Total packets that failed to enqueue
 } scan_state_t;
 
-
+extern scan_state_t g_state;
 void scan_l2_hook_init();
-scan_state_t* scan_state_get();
 
 
 #endif

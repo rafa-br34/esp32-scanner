@@ -86,8 +86,8 @@ While this works, it leaves a lot to be desired, namely:
 
 The following references were used while building this project:
 
-- [Masscan](https://github.com/robertdavidgraham/masscan) (BlackRock, cookie encoding, and many more)
+- [Masscan](https://github.com/robertdavidgraham/masscan) (Much of this implementation was based on it, including BlackRock, cookie encoding, and many more)
 - [ESP-IDF Programming Guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/index.html) (ESP32 docs)
-- [py-wg](https://github.com/rafa-br34/py-wg) (Quick recap on packet encoding)
 - My older network related projects (Some of the C structs were taken from them)
 - [RFC 9741](https://www.rfc-editor.org/info/rfc9741/), [IANA CDDL assignments](https://www.iana.org/assignments/cddl) (CDDL references)
+- [py-wg](https://github.com/rafa-br34/py-wg) (Quick recap on a few packet types)
