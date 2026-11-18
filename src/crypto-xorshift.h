@@ -52,16 +52,9 @@ typedef struct {
 } xorwow_state_t;
 
 void xorwow_init(xorwow_state_t* state, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t e);
+void xorwow_hw_rng_init(xorwow_state_t* state);
 uint32_t xorwow(xorwow_state_t* state);
 
-
-static inline uint32_t xorshift32(uint32_t* state) {
-	uint32_t x = *state;
-	x ^= x << 13;
-	x ^= x >> 17;
-	x ^= x << 5;
-	*state = x;
-	return x;
-}
+extern xorwow_state_t g_xorwow_state;
 
 #endif

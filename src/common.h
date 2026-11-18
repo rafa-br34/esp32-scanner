@@ -12,4 +12,6 @@
 #define _SCN_BIT(x)      (1UL << (x))
 #define _SCN_BFLAG(x, b) ((x) & (b))
 
+#define _SCN_UNUSED(x) ((void)(x))
+
 #endif

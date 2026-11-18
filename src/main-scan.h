@@ -28,6 +28,13 @@ typedef struct {
 	uint32_t cookie_entropy; // Choosen at the beginning of every scan
 
 	port_range_t port_range;
+	union {
+		ipv4range_t v4;
+		ipv6range_t v6;
+	} ip_range;
+
+	eth_addr_t eth_src;
+	eth_addr_t eth_dst;
 
 	volatile uint32_t rx_flags;
 	volatile uint16_t rx_desired_ether_type;
@@ -42,7 +49,8 @@ typedef struct {
 } scan_state_t;
 
 
-void scan_l2_hook_init(void);
+void scan_l2_hook_init();
+scan_state_t* scan_state_get();
 
 
 #endif

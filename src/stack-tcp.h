@@ -12,7 +12,7 @@ typedef struct __attribute__((packed)) {
 	uint16_t dst_port;
 	uint32_t seq_num;
 	uint32_t ack_num;
-	uint16_t data_off_flags;
+	uint16_t hdrsize_and_flags; // AKA data offset and flags
 	uint16_t window_size;
 	uint16_t checksum;
 	uint16_t urgent_ptr;
@@ -45,15 +45,8 @@ enum tcp_flags {
 	TCP_FG_RESERVED_2 = _SCN_BIT(11),
 };
 
-
-static inline uint16_t tcp_encode_offset_control(uint16_t offset, uint8_t control) {
-	return (uint16_t)(((offset & 0x000Fu) << 12) |
-					  (control & 0x0FFFu));
-}
-
-static inline void tcp_decode_offset_control(uint16_t value, uint16_t* offset, uint8_t* control) {
-	if (offset) *offset = (value & 0xF000u) >> 12;
-	if (control) *control = value & 0x0FFFu;
-}
+#define TCP_ENCODE_HDRSIZE_AND_FLAGS(hdrsize, flags) ((uint16_t)((((hdrsize) & 0x000Fu) << 12) | ((control) & 0x0FFFu)))
+#define TCP_DECODE_HDRSIZE(offset_and_flags)         (uint8_t)(((offset_and_flags) & 0xF000u) >> 12)
+#define TCP_DECODE_FLAGS(offset_and_flags)           (uint16_t)((offset_and_flags) & 0x0FFFu)
 
 #endif

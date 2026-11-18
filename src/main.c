@@ -12,6 +12,7 @@
 #include <esp_log.h>
 
 #include "crypto-internet-checksum.h"
+#include "crypto-xorshift.h"
 #include "dev-led.h"
 #include "dev-nvs.h"
 #include "dev-wifi.h"
@@ -162,7 +163,7 @@ void send_tcp_frame(ipv4_addr_t src_addr, ipv4_addr_t dst_addr) {
 	tcp_hdr->dst_port = htons(0x6420);
 	tcp_hdr->seq_num = htonl(0xABCD1234);
 	tcp_hdr->ack_num = htonl(0x69670420);
-	tcp_hdr->data_off_flags = htons(tcp_encode_offset_control(5, TCP_FG_SYN));
+	tcp_hdr->hdrsize_and_flags = htons(tcp_encode_offset_control(5, TCP_FG_SYN));
 	tcp_hdr->window_size = htons(252);
 	tcp_hdr->checksum = 0x0000;
 	tcp_hdr->urgent_ptr = 0;
@@ -239,12 +240,15 @@ char* nvs_param_str(nvs_handle_t nvs_ptr, const char* str_name, size_t* str_size
 
 
 void app_main(void) {
-	uart_init();
-
 	led_init();
 	led_rgb_set_color(64, 16, 0);
+	led_static_set_state(128);
 
+	uart_init();
 	nvs_init();
+
+
+	esp_fill_random();
 
 	nvs_handle_t nvs_pointer;
 	esp_err_t err = nvs_open("espscan", NVS_READWRITE, &nvs_pointer);

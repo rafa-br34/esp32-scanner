@@ -31,8 +31,8 @@
 		// One RMT tick is 100 ns, the unit the WS2812 timings below are given in.
 		#define LED_WS2812_RESOLUTION_HZ 10000000U
 		#define LED_WS2812_T0H_TICKS     4   // 400 ns high
-		#define LED_WS2812_T0L_TICKS     9   // 900 ns low
 		#define LED_WS2812_T1H_TICKS     8   // 800 ns high
+		#define LED_WS2812_T0L_TICKS     9   // 900 ns low
 		#define LED_WS2812_T1L_TICKS     5   // 500 ns low
 		#define LED_WS2812_RESET_US      300 // latch time the strip needs between frames
 		#define LED_WS2812_TX_TIMEOUT_MS 100
@@ -41,7 +41,6 @@
 
 
 static bool s_led_initialized;
-
 	#if LED_TYPE == LED_TYPE_WS2812
 static rmt_channel_handle_t s_led_channel;
 static rmt_encoder_handle_t s_led_encoder;
@@ -50,12 +49,9 @@ static rmt_encoder_handle_t s_led_encoder;
 
 	#if LED_TYPE == LED_TYPE_WS2812
 static esp_err_t led_rgb_write(uint8_t r, uint8_t g, uint8_t b) {
-	rmt_transmit_config_t transmit_config = {
-		.loop_count = 0,
-	};
-
 	const uint8_t grb[3] = {g, r, b}; // WS2812 pixels clock their bytes in GRB order, most significant bit first.
 
+	rmt_transmit_config_t transmit_config = {.loop_count = 0};
 	esp_err_t err = rmt_transmit(s_led_channel, s_led_encoder, grb, sizeof(grb), &transmit_config);
 	if (err != ESP_OK) {
 		return err;
@@ -71,20 +67,17 @@ static esp_err_t led_rgb_write(uint8_t r, uint8_t g, uint8_t b) {
 }
 	#else
 static esp_err_t led_static_write(uint8_t brightness) {
-	// The PWM duty runs 0..255 like the brightness value, except on an active-low
-	// LED where it has to be inverted.
 	const uint32_t duty = LED_ACTIVE_LEVEL ? brightness : (LED_BRIGHTNESS_FULL - brightness);
 
 	esp_err_t err = ledc_set_duty(LED_STATIC_PWM_MODE, LED_STATIC_PWM_CHANNEL, duty);
-	if (err != ESP_OK) {
+	if (err != ESP_OK)
 		return err;
-	}
 
 	return ledc_update_duty(LED_STATIC_PWM_MODE, LED_STATIC_PWM_CHANNEL);
 }
 	#endif
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
 static void led_set_state(uint8_t col_r, uint8_t col_g, uint8_t col_b, uint8_t static_val) {
 	if (!s_led_initialized) {
 		return;
@@ -92,8 +85,12 @@ static void led_set_state(uint8_t col_r, uint8_t col_g, uint8_t col_b, uint8_t s
 
 	#if LED_TYPE == LED_TYPE_WS2812
 	esp_err_t err = led_rgb_write(col_r, col_g, col_b);
+	_SCN_UNUSED(static_val);
 	#else
 	esp_err_t err = led_static_write(static_val);
+	_SCN_UNUSED(col_r);
+	_SCN_UNUSED(col_g);
+	_SCN_UNUSED(col_b);
 	#endif
 	if (err != ESP_OK) {
 		ESP_LOGE(LOG_TAG, "Failed to drive the LED: %s", esp_err_to_name(err));
@@ -133,7 +130,6 @@ static esp_err_t led_init_ws2812(void) {
 
 	err = rmt_new_bytes_encoder(&encoder_config, &s_led_encoder);
 	if (err != ESP_OK) {
-		// Release the channel so a later led_init() retry starts from scratch.
 		rmt_del_channel(s_led_channel);
 		s_led_channel = NULL;
 		return err;
@@ -152,9 +148,8 @@ static esp_err_t led_init_static(void) {
 	};
 
 	esp_err_t err = ledc_timer_config(&timer_config);
-	if (err != ESP_OK) {
+	if (err != ESP_OK)
 		return err;
-	}
 
 	const ledc_channel_config_t channel_config = {
 		.gpio_num = LED_GPIO,
@@ -162,7 +157,6 @@ static esp_err_t led_init_static(void) {
 		.channel = LED_STATIC_PWM_CHANNEL,
 		.intr_type = LEDC_INTR_DISABLE,
 		.timer_sel = LED_STATIC_PWM_TIMER,
-		// Start at the off duty so an active-low LED does not flash on init.
 		.duty = LED_ACTIVE_LEVEL ? 0 : LED_BRIGHTNESS_FULL,
 		.hpoint = 0,
 	};

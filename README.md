@@ -16,7 +16,7 @@
 
 ## Overview
 
-This project utilizes the ESP32 MCU to perform internet wide SYN scans. Being able to achieve <PLACEHOLDER> packets per second on the ESP32C6 without any custom 802.11 stack optimizations.
+This project utilizes the ESP32 MCU to perform internet wide SYN scans. Being able to achieve <PLACEHOLDER> packets per second on the ESP32C6 without directly touching SoC MMIO registers or an external Ethernet board.
 
 ## Motivation
 
@@ -29,10 +29,15 @@ It reimplements many features similar to Masscan, of course, some compromises ne
 - Toned down version of BlackRock (Feistel network based shuffling algorithm) operating at 32-bits to shuffle address.
 - XorShift based PRNGs (XorShift32 and XorWow) seeded from ESP32 hardware based RNGs.
 - Currently only supports IPv4 SYN scans (both SYN-ACKs and RSTs).
-- CBOR based control protocol over TCP or serial.
+- CBOR based control protocol over serial or encrypted TCP (ChaCha20-Poly1305).
 
 Now many of these features being downgraded are not exactly a big deal.  
-For instance while XXHash32 is not in any way cryptographically secure it doesn't really matter since TCP connections usually do not last more than 6 packets (3 handshake, 2 data). Empirical tests also have shown can perform 2-3x better than SipHash24 in RISC-V.
+For instance while XXHash32 is not in any way cryptographically secure it doesn't really matter since TCP connections usually do not last more than 6 packets (3 handshake, 2 data). Empirical tests also have shown can perform 2-3x better than SipHash24 in RISC-V.  
+For time critical RNG needs, XorShift32 is used, but for more security critical needs, XorWow is used.  
+Since XorWow is non-linear we seed once and use that as the ground truth for our other PRNGs.  
+Once again XorWow isn't in any way secure, but it's a compromise we can make here.  
+In the case of BlackRock, for IPv4 two BlackRock structs are iterated (for the address and the port), the seed is then regenerated using XorWow every full rotation.  
+It's also worth noting that the RX path won't track retransmits.  
 
 ## Usage
 
@@ -53,7 +58,6 @@ The following list defines the meaning for LED behavior:
 | Constant green                    | Operational, waiting tasks.              |
 | Blue, evolving brightness         | Operational, scan ongoing.               |
 
-
 ### Static LEDs
 
 The following list defines the meaning for LED behavior:
@@ -64,7 +68,6 @@ The following list defines the meaning for LED behavior:
 | 1 blinks/sec, 50% brightness      | Operational, waiting tasks.              |
 | 4 blinks/sec, evolving brightness | Operational, scan ongoing.               |
 
-
 All communication to the SoC except initial setup is done via CBOR
 
 ## Moving forward
@@ -72,10 +75,12 @@ All communication to the SoC except initial setup is done via CBOR
 While this works, it leaves a lot to be desired, namely:
 
 - Currently the stack is half in-house and half lwIP.
-- IPv6 and other protocols.
 - W5500 wired ethernet IC support.
+- IPv6 and other protocols.
+- BlackRock16 for even faster and smaller port shuffling.
+- Further pruning for the ESP8266. (This will be challenging so don't get your hopes up).
 - Heuristic based scanning.
-- 802.11 stack optimizations.
+- Possibly 802.11 stack optimizations depending on how far this goes.
 
 ## References
 
