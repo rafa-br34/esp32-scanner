@@ -295,17 +295,13 @@ void scanner_task_tx() {
 	tcp_hdr->urgent_ptr = 0;
 
 	for (uint16_t port_idx = 0; port_idx < g_state.port_range.port_count; port_idx++) {
-		uint32_t xorshift32_state = xorwow(&g_xorwow_state);
-		PRNG_XORSHIFT32(xorshift32_state);
-
 		uint16_t dst_port = port_range_select(
 			&g_state.port_range,
 			blackrock32_shuffle(&br32_port, port_idx)
 		);
-		uint16_t src_port = (uint16_t)xorshift32_state;
-
-		tcp_hdr->src_port = htons(src_port);
 		tcp_hdr->dst_port = htons(dst_port);
+
+		uint32_t xorshift32_state = xorwow(&g_xorwow_state);
 
 		for (uint32_t addr_idx = 0; addr_idx < address_count; addr_idx++) {
 			uint32_t dst_addr = blackrock32_shuffle(&br32_address, addr_idx);
@@ -316,6 +312,10 @@ void scanner_task_tx() {
 
 			tcp_pseudo_hdr.dst_addr = ipv4_hdr->dst_addr.u32;
 
+			PRNG_XORSHIFT32(xorshift32_state);
+			uint16_t src_port = (uint16_t)xorshift32_state;
+
+			tcp_hdr->src_port = htons(src_port);
 			tcp_hdr->seq_num = htonl(cookie_ipv4_tcp(src_addr, dst_addr, src_port, dst_port, g_state.cookie_entropy));
 
 			tcp_hdr->checksum = 0x0000;
