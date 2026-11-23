@@ -2,9 +2,11 @@
 
 #include <stdbool.h>
 #include <string.h>
+#include <assert.h>
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+#include <freertos/event_groups.h>
 #include <freertos/task.h>
 
 #include <esp_log.h>
@@ -15,18 +17,26 @@
 #include <lwip/pbuf.h>
 #include <lwip/def.h>
 
-#define SCAN_TX_TASK_STACK 4096
-#define SCAN_TX_TASK_PRIO  4
-#define SCAN_RX_QUEUE_LEN  16
-#define SCAN_RX_TASK_STACK 4096
-#define SCAN_RX_TASK_PRIO  5
-
+#define SCAN_TX_TASK_STACK   4096
+#define SCAN_TX_TASK_PRIO    4
+#define SCAN_RX_QUEUE_LEN    16
+#define SCAN_RX_TASK_STACK   4096
+#define SCAN_RX_TASK_PRIO    5
+#define SCAN_STOP_TIMEOUT_MS 2000
 
 static scan_state_t s_state;
 static QueueHandle_t s_rx_queue;
 static esp_netif_t* s_sta_netif;
+
 static TaskHandle_t s_rx_task;
 static TaskHandle_t s_tx_task;
+
+volatile static bool s_rx_running;
+volatile static bool s_tx_running;
+volatile static bool s_tx_halt_signal;
+
+static SemaphoreHandle_t s_rx_task_halted;
+static SemaphoreHandle_t s_tx_task_halted;
 
 
 static inline __attribute__((always_inline)) uint32_t cookie_ipv4_tcp(
@@ -45,6 +55,12 @@ static inline __attribute__((always_inline)) uint32_t cookie_ipv4_tcp(
 	return xxhash32_digest(msg_data, sizeof(msg_data), salt);
 }
 
+/*
+ * --------------------------------------------------------------------------------------
+ * RX section
+ * --------------------------------------------------------------------------------------
+ */
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 static esp_err_t scan_rx_l2_cb(void* pkt_data, uint16_t pkt_size, void* internal_buffer) {
 	const eth_hdr_t* eth_hdr = (const eth_hdr_t*)pkt_data;
@@ -59,14 +75,14 @@ static esp_err_t scan_rx_l2_cb(void* pkt_data, uint16_t pkt_size, void* internal
 	// @todo Do we extract this entire thing to another function so we return instead of goto every other statement.
 	// But eh, gotos are fast.
 	if (!(flags & RX_FLAGS_CAPTURE) || s_rx_queue == NULL)
-		goto _reject;
+		goto _forward;
 
 	if (pkt_size < sizeof(eth_hdr_t))
 		goto _discard;
 
 	// We blindly assume that `rx_desired_min_pkt_size` will be enough. Meaning we didn't lie to ourselves.
 	if (pkt_size < rx_desired_min_pkt_size || ntohs(eth_hdr->ether_type) != rx_desired_ether_type)
-		goto _reject;
+		goto _forward;
 
 	const uint32_t cookie_entropy = s_state.cookie_entropy;
 
@@ -74,7 +90,7 @@ static esp_err_t scan_rx_l2_cb(void* pkt_data, uint16_t pkt_size, void* internal
 		const ipv4_hdr_t* ipv4_hdr = (const ipv4_hdr_t*)(eth_hdr + 1);
 
 		if (ipv4_hdr->protocol != rx_desired_ip_nexthdr)
-			goto _reject;
+			goto _forward;
 
 		if (IP_PROTO_TCP == rx_desired_ip_nexthdr) {
 			// Hocus-pocus the roles were reversed, we are now this packet's dst
@@ -90,29 +106,33 @@ static esp_err_t scan_rx_l2_cb(void* pkt_data, uint16_t pkt_size, void* internal
 			// The remote will set ack_num = seq_num + 1, so we do the reverse
 			// It is normal for it to overflow
 			if (hash != ntohl(tcp_hdr->ack_num) - 1)
-				goto _reject;
+				goto _forward;
 		}
 	}
 	// Implement IPv6
 	else {
-		goto _reject;
+		goto _forward;
 	}
 
-	// We got past the witches castle.
+	// We got past the witches castle and can now capture our packet in peace (hopefully).
 	struct pbuf* pkt_buf = pbuf_alloc(PBUF_RAW, pkt_size, PBUF_RAM);
 
 	if (pkt_buf == NULL) {
 		s_state.rx_stat_failures++; // Failed to alloc
 		goto _discard;
 	}
-	else if (pbuf_take(pkt_buf, pkt_data, pkt_size) != ERR_OK || xQueueSend(s_rx_queue, &pkt_buf, 0) != pdTRUE) {
+	else if (pbuf_take(pkt_buf, pkt_data, pkt_size) == ERR_OK && xQueueSend(s_rx_queue, &pkt_buf, 0) == pdTRUE) {
+		s_state.rx_stat_captured++;
+		esp_wifi_internal_free_rx_buffer(internal_buffer);
+		return ESP_OK;
+	}
+	else {
 		pbuf_free(pkt_buf);
 		s_state.rx_stat_failures++; // Failed to enqueue
 		goto _discard;
 	}
 
-_reject:
-	s_state.rx_stat_rejected++;
+_forward:
 	if ((flags & RX_FLAGS_FORWARD) && s_sta_netif != NULL) {
 		s_state.rx_stat_forwarded++;
 		return esp_netif_receive(s_sta_netif, pkt_data, pkt_size, internal_buffer);
@@ -131,14 +151,13 @@ static void scanner_rx_worker(void* task_param) {
 	ESP_LOGI(LOG_TAG, "[scanner_rx_worker] task initialized");
 
 	struct pbuf* pkt_buf;
-	uint32_t parsed = 0;
 
-	while (1) {
+	while (true) {
 		if (xQueueReceive(s_rx_queue, &pkt_buf, portMAX_DELAY) != pdTRUE)
 			continue;
 
 		if (pkt_buf == NULL)
-			return;
+			goto _exit;
 
 		const eth_hdr_t* eth_hdr = (const eth_hdr_t*)pkt_buf->payload;
 		const ipv4_hdr_t* ipv4_hdr = (const ipv4_hdr_t*)(eth_hdr + 1);
@@ -165,21 +184,45 @@ static void scanner_rx_worker(void* task_param) {
 		);
 
 		pbuf_free(pkt_buf);
-
-		if ((++parsed & 0x1000) == 0) {
-			ESP_LOGI(
-				LOG_TAG,
-				"rx_total=%u rx_rejected=%u rx_discarded=%u rx_failures=%u",
-				s_state.rx_stat_total,
-				s_state.rx_stat_rejected,
-				s_state.rx_stat_discarded,
-				s_state.rx_stat_failures
-			);
-		}
 	}
+
+_exit:
+	s_rx_task = NULL;
+	s_rx_running = false;
+
+	ESP_LOGI(LOG_TAG, "[scanner_rx_worker] exit");
+	xSemaphoreGive(s_rx_task_halted);
+	vTaskDelete(NULL);
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
+static void scanner_kill_rx_worker() {
+	if (!s_rx_running)
+		return;
+
+	ESP_LOGI(LOG_TAG, "Killing RX task");
+	struct pbuf* sentinel = NULL;
+	if (xQueueSendToBack(s_rx_queue, &sentinel, portMAX_DELAY) == pdTRUE)
+		ESP_LOGI(LOG_TAG, "Sentinel mailed, waiting for semaphore");
+	else {
+		ESP_LOGE(LOG_TAG, "Failed to mail sentinel to RX task");
+		return;
+	}
+
+	if (xSemaphoreTake(s_rx_task_halted, pdMS_TO_TICKS(SCAN_STOP_TIMEOUT_MS)) == true)
+		ESP_LOGI(LOG_TAG, "RX task killed");
+	else
+		ESP_LOGW(LOG_TAG, "RX task did not stop within %u ms", SCAN_STOP_TIMEOUT_MS);
 }
 
 
+/*
+ * --------------------------------------------------------------------------------------
+ * TX section
+ * --------------------------------------------------------------------------------------
+ */
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
 static esp_err_t enqueue_tx_frame(struct pbuf* frame_buf) {
 	size_t attempts = 0;
 retry:
@@ -201,7 +244,9 @@ retry:
 	return ESP_OK;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
 void scanner_tx_worker(void* task_param) {
+	s_tx_running = true;
 	_SCN_UNUSED(task_param);
 
 	const size_t frame_len = sizeof(eth_hdr_t) + sizeof(ipv4_hdr_t) + sizeof(tcp_hdr_t);
@@ -210,10 +255,11 @@ void scanner_tx_worker(void* task_param) {
 	const uint32_t port_count = s_state.port_range.port_count;
 	uint32_t tx_fail = 0;
 	uint32_t sent = 0;
+	struct pbuf* frame_buf = NULL;
 
 	if (address_count == 0 || address_count > UINT32_MAX || port_count == 0 || s_state.ip_src.v4.u32 == 0) {
 		ESP_LOGE(LOG_TAG, "Scan config incomplete (bad ip/port range or source address)");
-		return;
+		goto _exit;
 	}
 
 	s_state.rx_desired_ether_type = ETHER_TYPE_IPV4;
@@ -225,10 +271,10 @@ void scanner_tx_worker(void* task_param) {
 	blackrock32_t br32_address;
 	blackrock32_init(&br32_address, (uint32_t)address_count, xorwow(&g_xorwow_state), 4);
 
-	struct pbuf* frame_buf = pbuf_alloc(PBUF_RAW, (uint16_t)frame_alloc, PBUF_RAM);
+	frame_buf = pbuf_alloc(PBUF_RAW, (uint16_t)frame_alloc, PBUF_RAM);
 	if (frame_buf == NULL) {
 		ESP_LOGE(LOG_TAG, "pbuf_alloc failed");
-		return;
+		goto _exit;
 	}
 
 	blackrock32_t br32_port;
@@ -310,21 +356,86 @@ void scanner_tx_worker(void* task_param) {
 			if (tx_fail > 256)
 				goto _done;
 
-			if ((++sent & 0x1FF) == 0)
+			if ((++sent & 0x1FF) == 0) {
+				ESP_LOGI(
+					LOG_TAG,
+					"rx_total=%u rx_forwarded=%u rx_discarded=%u rx_failures=%u",
+					s_state.rx_stat_total,
+					s_state.rx_stat_forwarded,
+					s_state.rx_stat_discarded,
+					s_state.rx_stat_failures
+				);
+
+				if (s_tx_halt_signal)
+					goto _done;
+
 				vTaskDelay(1);
+			}
 		}
 	}
 
 _done:
-	pbuf_free(frame_buf);
+	if (frame_buf != NULL)
+		pbuf_free(frame_buf);
+
+_exit:
+	s_tx_task = NULL;
+	s_tx_running = false;
+	s_tx_halt_signal = false;
+
+	ESP_LOGI(LOG_TAG, "[scanner_tx_worker] exit (sent=%u)", sent);
+	xSemaphoreGive(s_tx_task_halted);
+	vTaskDelete(NULL);
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
+static void scanner_kill_tx_worker() {
+	if (!s_tx_running)
+		return;
+
+	s_tx_halt_signal = true;
+	if (xSemaphoreTake(s_tx_task_halted, pdMS_TO_TICKS(SCAN_STOP_TIMEOUT_MS)) == pdTRUE)
+		ESP_LOGI(LOG_TAG, "TX task killed");
+	else
+		ESP_LOGW(LOG_TAG, "TX task did not stop within %u ms", SCAN_STOP_TIMEOUT_MS);
 }
 
 
+/*
+ * --------------------------------------------------------------------------------------
+ * Control section
+ * --------------------------------------------------------------------------------------
+ */
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
-void scan_l2_hook_init() {
-	if (s_rx_queue != NULL)
+static bool create_semaphore(SemaphoreHandle_t* semaphore_handle, const char* semaphore_name) {
+	assert(semaphore_handle);
+	assert(semaphore_name);
+
+	if (*semaphore_handle)
+		return true;
+
+	*semaphore_handle = xSemaphoreCreateBinary();
+
+	if (*semaphore_handle == NULL) {
+		ESP_LOGE(LOG_TAG, "No memory for the %s semaphore", semaphore_name);
+		return false;
+	}
+
+	return true;
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
+void scan_l2_hook_init(void) {
+	// Semaphores
+	if (!create_semaphore(&s_rx_task_halted, "s_rx_task_halted"))
+		return;
+	if (!create_semaphore(&s_tx_task_halted, "s_tx_task_halted"))
 		return;
 
+	// Queue
+	if (s_rx_queue != NULL)
+		return;
 	s_rx_queue = xQueueCreate(SCAN_RX_QUEUE_LEN, sizeof(struct pbuf*));
 	if (s_rx_queue == NULL) {
 		ESP_LOGE(LOG_TAG, "No memory for the rx queue");
@@ -335,17 +446,36 @@ void scan_l2_hook_init() {
 	if (s_sta_netif == NULL)
 		ESP_LOGW(LOG_TAG, "No WIFI_STA_DEF netif: frames will be captured but never forwarded");
 
+	// Make sure we wont nuke the stack
+	s_state.rx_flags = RX_FLAGS_FORWARD;
+
 	ESP_ERROR_CHECK(esp_wifi_internal_reg_rxcb(WIFI_IF_STA, scan_rx_l2_cb));
-	ESP_LOGI(LOG_TAG, "L2 gate init complete");
+	ESP_LOGI(LOG_TAG, "Layer 2 gate init complete");
 }
 
-scan_state_t* get_scan() {
+scan_state_t* get_scan(void) {
 	return &s_state;
 }
 
-void start_scan() {
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
+void start_scan(void) {
 	BaseType_t x_returned;
 
+	if (s_rx_queue == NULL) {
+		ESP_LOGE(LOG_TAG, "start_scan() before scan_l2_hook_init()");
+		return;
+	}
+
+	if (s_rx_running || s_tx_running) {
+		ESP_LOGW(LOG_TAG, "Scan already running, stop it prior to calling start_scan()");
+		return;
+	}
+
+	// Drain possibly stale semaphores
+	xSemaphoreTake(s_rx_task_halted, 0);
+	xSemaphoreTake(s_tx_task_halted, 0);
+
+	s_rx_running = true;
 	x_returned = xTaskCreate(
 		scanner_rx_worker,
 		"scanner_rx_worker",
@@ -355,10 +485,13 @@ void start_scan() {
 		&s_rx_task
 	);
 	if (x_returned != pdPASS) {
-		ESP_LOGE(LOG_TAG, "No memory for the rx task");
+		s_rx_running = false;
+		ESP_LOGE(LOG_TAG, "No memory for the RX task");
 		return;
 	}
 
+
+	s_tx_running = true;
 	x_returned = xTaskCreate(
 		scanner_tx_worker,
 		"scanner_tx_worker",
@@ -368,13 +501,30 @@ void start_scan() {
 		&s_tx_task
 	);
 	if (x_returned != pdPASS) {
-		ESP_LOGE(LOG_TAG, "No memory for the tx task");
+		s_tx_running = false;
+		ESP_LOGE(LOG_TAG, "No memory for the TX task");
+		scanner_kill_rx_worker();
 		return;
 	}
 }
 
-void stop_scan() {
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
+void stop_scan(void) {
+	if (s_rx_queue == NULL) {
+		ESP_LOGW(LOG_TAG, "stop_scan() before scan_l2_hook_init()");
+		return;
+	}
 
+	scanner_kill_tx_worker();
 	vTaskDelay(s_state.stop_time);
-	s_state.rx_flags ^= RX_FLAGS_CAPTURE;
+
+	s_state.rx_flags = (s_state.rx_flags | RX_FLAGS_FORWARD) & ~RX_FLAGS_CAPTURE;
+	scanner_kill_rx_worker();
+
+	// Dump any frame remnants
+	struct pbuf* pkt_frame;
+	while (xQueueReceive(s_rx_queue, &pkt_frame, 0) == pdTRUE)
+		pbuf_free(pkt_frame);
+
+	ESP_LOGI(LOG_TAG, "Scan stopped");
 }

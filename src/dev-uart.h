@@ -10,6 +10,8 @@
 #include <driver/uart.h>
 #include <sdkconfig.h>
 
+// @todo This whole thing deserves a rewrite.
+
 /*
  * Defaults follow the console port, so `printf` output, ESP_LOG and the line
  * reader all land on the same wires. Point UART_PORT at another peripheral and

@@ -13,9 +13,7 @@
 #include "stack-ethernet.h"
 #include "stack-tcp.h"
 
-
 #include <stdint.h>
-#include <stddef.h>
 
 #include <lwip/pbuf.h>
 #include <lwip/prot/ip.h>
@@ -23,6 +21,7 @@
 
 typedef enum {
 	RX_FLAGS_CAPTURE = _SCN_BIT(0),
+	// @todo Do we really need this bit given that the stack should always be on?
 	RX_FLAGS_FORWARD = _SCN_BIT(1),
 } scan_rx_flags_t;
 
@@ -50,16 +49,16 @@ typedef struct {
 	volatile uint8_t rx_desired_ip_nexthdr;
 
 	volatile uint32_t rx_stat_total;     // Total packets received
-	volatile uint32_t rx_stat_forwarded; // Total packets enqueued
-	volatile uint32_t rx_stat_rejected;  // Total packets that got rejected (unwanted)
+	volatile uint32_t rx_stat_captured;  // Total packets enqueued
+	volatile uint32_t rx_stat_forwarded; // Total packets that got forwarded (unwanted)
 	volatile uint32_t rx_stat_discarded; // Total packets that got discared (destroyed)
 	volatile uint32_t rx_stat_failures;  // Total packets that failed to enqueue
 } scan_state_t;
 
 void scan_l2_hook_init(void);
 
-scan_state_t* get_scan();
-void start_scan();
-void stop_scan();
+scan_state_t* get_scan(void);
+void start_scan(void);
+void stop_scan(void);
 
 #endif
