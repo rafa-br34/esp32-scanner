@@ -28,7 +28,7 @@ typedef enum {
 
 
 typedef struct {
-	struct pbuf* packet_buffer;
+	TickType_t stop_time;
 	uint32_t cookie_entropy; // Choosen at the beginning of every scan
 
 	port_range_t port_range;

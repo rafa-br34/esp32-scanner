@@ -111,15 +111,10 @@ static esp_err_t scan_rx_l2_cb(void* pkt_data, uint16_t pkt_size, void* internal
 		goto _discard;
 	}
 
-	s_state.rx_stat_forwarded++;
-	if (!(flags & RX_FLAGS_FORWARD) || s_sta_netif == NULL)
-		goto _discard; // Return iface buffer
-
-	return esp_netif_receive(s_sta_netif, pkt_data, pkt_size, internal_buffer);
-
 _reject:
-	if (s_sta_netif) {
-		s_state.rx_stat_rejected++;
+	s_state.rx_stat_rejected++;
+	if ((flags & RX_FLAGS_FORWARD) && s_sta_netif != NULL) {
+		s_state.rx_stat_forwarded++;
 		return esp_netif_receive(s_sta_netif, pkt_data, pkt_size, internal_buffer);
 	}
 
@@ -378,8 +373,8 @@ void start_scan() {
 	}
 }
 
-void stop_scan(TickType_t delay_ticks) {
+void stop_scan() {
 
-	vTaskDelay(delay_ticks);
+	vTaskDelay(s_state.stop_time);
 	s_state.rx_flags ^= RX_FLAGS_CAPTURE;
 }
