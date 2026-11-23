@@ -292,8 +292,8 @@ void scanner_tx_worker(void* task_param) {
 	//
 	// Ethernet
 	eth_hdr->ether_type = PP_HTONS(ETHER_TYPE_IPV4);
-	memmove(&eth_hdr->src_mac, &s_state.eth_src, 6); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
-	memmove(&eth_hdr->dst_mac, &s_state.eth_dst, 6); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+	eth_addr_set(&eth_hdr->src_mac, &s_state.eth_src);
+	eth_addr_set(&eth_hdr->dst_mac, &s_state.eth_dst);
 
 	//
 	// IPv4
@@ -453,21 +453,21 @@ void scan_l2_hook_init(void) {
 	ESP_LOGI(LOG_TAG, "Layer 2 gate init complete");
 }
 
-scan_state_t* get_scan(void) {
+scan_state_t* scan_get(void) {
 	return &s_state;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
-void start_scan(void) {
+void scan_start(void) {
 	BaseType_t x_returned;
 
 	if (s_rx_queue == NULL) {
-		ESP_LOGE(LOG_TAG, "start_scan() before scan_l2_hook_init()");
+		ESP_LOGE(LOG_TAG, "scan_start() before scan_l2_hook_init()");
 		return;
 	}
 
 	if (s_rx_running || s_tx_running) {
-		ESP_LOGW(LOG_TAG, "Scan already running, stop it prior to calling start_scan()");
+		ESP_LOGW(LOG_TAG, "Scan already running, stop it prior to calling scan_start()");
 		return;
 	}
 
@@ -509,9 +509,9 @@ void start_scan(void) {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
-void stop_scan(void) {
+void scan_stop(void) {
 	if (s_rx_queue == NULL) {
-		ESP_LOGW(LOG_TAG, "stop_scan() before scan_l2_hook_init()");
+		ESP_LOGW(LOG_TAG, "scan_stop() before scan_l2_hook_init()");
 		return;
 	}
 
@@ -527,4 +527,8 @@ void stop_scan(void) {
 		pbuf_free(pkt_frame);
 
 	ESP_LOGI(LOG_TAG, "Scan stopped");
+}
+
+bool scan_running(void) {
+	return s_tx_running && s_rx_running;
 }

@@ -1,16 +1,31 @@
 #include "dev-wifi.h"
 
-#include <stdio.h>
-#include <netif/ethernet.h>
 #include <string.h>
+#include <stdio.h>
+
+#include <netif/ethernet.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
+#include <esp_netif_net_stack.h>
 #include <esp_system.h>
-#include <esp_wifi.h>
+#include <esp_netif.h>
 #include <esp_event.h>
+#include <esp_wifi.h>
+#include <esp_mac.h>
 #include <esp_log.h>
-#include <nvs_flash.h>
 
+#include <lwip/etharp.h>
+#include <lwip/netif.h>
+#include <lwip/tcpip.h>
+
+#include "stack-ethernet.h"
+#include "stack-ip.h"
+
+static ipv4_addr_t s_src_ipv4_addr;
+static ipv4_addr_t s_dst_ipv4_addr;
+
+static eth_addr_t s_src_mac_addr;
+static eth_addr_t s_dst_mac_addr;
 
 static size_t s_retry_num;
 static size_t s_retry_max;
@@ -44,6 +59,61 @@ static void event_handler(void* arg, esp_event_base_t event_base, int32_t event_
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
+static void collect_src_data(esp_netif_t* esp_netif) {
+	esp_netif_ip_info_t ip_info;
+	if (esp_netif_get_ip_info(esp_netif, &ip_info) != ESP_OK) {
+		ESP_LOGE(LOG_TAG, "Failed to get IP info");
+		return;
+	}
+
+	uint8_t mac[6];
+	if (esp_netif_get_mac(esp_netif, mac) != ESP_OK) {
+		ESP_LOGE(LOG_TAG, "Failed to get MAC");
+		return;
+	}
+
+	ESP_LOGI(LOG_TAG, "Client MAC: " MACSTR, MAC2STR(mac));
+	eth_addr_set(&s_src_mac_addr, mac);
+	s_src_ipv4_addr.u32 = ip_info.ip.addr;
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+static void collect_dst_data(esp_netif_t* esp_netif) {
+	esp_netif_ip_info_t ip_info;
+	if (esp_netif_get_ip_info(esp_netif, &ip_info) != ESP_OK) {
+		ESP_LOGE(LOG_TAG, "Failed to get IP info");
+		return;
+	}
+
+	struct netif* lwip_netif = (struct netif*)esp_netif_get_netif_impl(esp_netif);
+	if (lwip_netif == NULL) {
+		ESP_LOGE(LOG_TAG, "Failed to get lwIP netif");
+		return;
+	}
+
+	struct eth_addr* eth_ret = NULL;
+	const ip4_addr_t* ip_ret = NULL;
+
+	LOCK_TCPIP_CORE();
+	ssize_t arp_idx = etharp_find_addr(
+		lwip_netif,
+		(ip4_addr_t*)&ip_info.gw.addr,
+		&eth_ret,
+		&ip_ret
+	);
+
+	if (arp_idx >= 0 && eth_ret != NULL) {
+		ESP_LOGI(LOG_TAG, "Gateway MAC: " MACSTR, MAC2STR(eth_ret->addr));
+		eth_addr_set(&s_dst_mac_addr, eth_ret->addr);
+		s_dst_ipv4_addr.u32 = ip_ret->addr;
+	}
+	else
+		ESP_LOGW(LOG_TAG, "Gateway MAC not in ARP cache");
+	UNLOCK_TCPIP_CORE();
+}
+
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries) {
 	s_wifi_event_group = xEventGroupCreate();
 	s_retry_num = 0;
@@ -52,7 +122,7 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 	// 1. Initialize TCP/IP and event loop
 	ESP_ERROR_CHECK(esp_netif_init());
 	ESP_ERROR_CHECK(esp_event_loop_create_default());
-	esp_netif_create_default_wifi_sta();
+	esp_netif_t* netif_ptr = esp_netif_create_default_wifi_sta();
 
 	// 2. Initialize Wi-Fi with default config
 	wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
@@ -107,5 +177,23 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 		return false;
 	}
 
+	collect_src_data(netif_ptr);
+	collect_dst_data(netif_ptr);
+
 	return false;
+}
+
+void wifi_get_src_mac(eth_addr_t* mac_addr) {
+	eth_addr_set(mac_addr, &s_src_mac_addr);
+}
+
+void wifi_get_dst_mac(eth_addr_t* mac_addr) {
+	eth_addr_set(mac_addr, &s_dst_mac_addr);
+}
+
+ipv4_addr_t wifi_get_src_ipv4(void) {
+	return s_src_ipv4_addr;
+}
+ipv4_addr_t wifi_get_dst_ipv4(void) {
+	return s_dst_ipv4_addr;
 }

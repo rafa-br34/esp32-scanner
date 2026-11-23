@@ -15,6 +15,16 @@ typedef union __attribute__((packed)) {
 	uint8_t bytes[6];
 } eth_addr_t;
 
+static inline __attribute__((always_inline)) void eth_addr_set(eth_addr_t* dst, const void* src) {
+	dst->bytes[0] = ((const uint8_t*)src)[0];
+	dst->bytes[1] = ((const uint8_t*)src)[1];
+	dst->bytes[2] = ((const uint8_t*)src)[2];
+	dst->bytes[3] = ((const uint8_t*)src)[3];
+	dst->bytes[4] = ((const uint8_t*)src)[4];
+	dst->bytes[5] = ((const uint8_t*)src)[5];
+}
+
+
 enum eth_ether_type_t {
 	ETHER_TYPE_IPV4 = 0x0800,
 	ETHER_TYPE_ARP = 0x0806,

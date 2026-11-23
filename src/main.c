@@ -127,29 +127,36 @@ void app_main(void) {
 	esp_netif_ip_info_t ip_info;
 	ESP_ERROR_CHECK(esp_netif_get_ip_info(curr_netif, &ip_info));
 
-
 	// Take over the STA L2 receive path
 	scan_l2_hook_init();
 
-	/*
-	ip4_addr_t tcp_target_addr;
-	if (!ip4addr_aton(TCP_TARGET_IP, &tcp_target_addr))
-		ESP_LOGE(LOG_TAG, "Invalid TCP target address %s", TCP_TARGET_IP);
+	scan_state_t* scan = scan_get();
 
-	const ipv4_addr_t tcp_src_addr = {.u32 = ip_info.ip.addr};
-	const ipv4_addr_t tcp_dst_addr = {.u32 = tcp_target_addr.addr};
+	wifi_get_src_mac(&scan->eth_src);
+	wifi_get_dst_mac(&scan->eth_dst);
+	scan->ip_src.v4 = wifi_get_src_ipv4();
 
-	while (true) {
-		ESP_LOGI("ESPSCAN", "Begin burst");
-		led_rgb_set_color(16, 0, 0);
-		for (size_t i = 0; i < 1024 * 8; i++) {
-			//send_raw_frame_via_lwip_pbuf(dest_mac, payload, total_len);
-			send_tcp_frame(tcp_src_addr, tcp_dst_addr);
-		}
+	port_range_spec_t port_ranges[] = {
+		{.first = 22, .last = 22},
+		{.first = 80, .last = 80},
+	};
+	port_range_init(&scan->port_range, port_ranges, sizeof(port_ranges) / sizeof(port_range_spec_t));
 
-		ESP_LOGI("ESPSCAN", "Cooldown");
-		led_rgb_set_color(16, 32, 0);
-		vTaskDelay(pdMS_TO_TICKS(1000 * 5));
-	}
-	*/
+	ipv4range_spec_t ipv4_ranges[] = {
+		{.first = IPV4_LITERAL_TO_U32(41, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(41, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(42, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(42, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(43, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(43, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(44, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(44, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(45, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(45, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(46, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(46, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(47, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(47, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(48, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(48, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(49, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(49, 255, 255, 255)},
+		{.first = IPV4_LITERAL_TO_U32(50, 0, 0, 0), .last = IPV4_LITERAL_TO_U32(50, 255, 255, 255)},
+	};
+	ipv4range_init(&scan->ip_range.v4, ipv4_ranges, sizeof(ipv4_ranges) / sizeof(ipv4range_spec_t));
+
+	scan_start();
+	while (scan_running())
+		vTaskDelay(pdMS_TO_TICKS(10000));
 }

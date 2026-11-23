@@ -24,6 +24,8 @@ typedef union __attribute__((packed)) {
 	uint8_t bytes[4];
 } ipv4_addr_t;
 
+#define IPV4_LITERAL_TO_U32(a, b, c, d) ((((uint32_t)(a) & 0xFFu) << 24) | (((uint32_t)(b) & 0xFFu) << 16) | (((uint32_t)(c) & 0xFFu) << 8) | (((uint32_t)(d) & 0xFFu)))
+
 typedef struct __attribute__((packed)) {
 	uint32_t src_addr;
 	uint32_t dst_addr;
