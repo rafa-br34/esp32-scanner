@@ -15,16 +15,18 @@
 #include <lwip/pbuf.h>
 #include <lwip/def.h>
 
+#define SCAN_TX_TASK_STACK 4096
+#define SCAN_TX_TASK_PRIO  4
 #define SCAN_RX_QUEUE_LEN  16
 #define SCAN_RX_TASK_STACK 4096
 #define SCAN_RX_TASK_PRIO  5
 
 
-scan_state_t g_state = {};
-
+static scan_state_t s_state;
 static QueueHandle_t s_rx_queue;
 static esp_netif_t* s_sta_netif;
 static TaskHandle_t s_rx_task;
+static TaskHandle_t s_tx_task;
 
 
 static inline __attribute__((always_inline)) uint32_t cookie_ipv4_tcp(
@@ -46,35 +48,37 @@ static inline __attribute__((always_inline)) uint32_t cookie_ipv4_tcp(
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 static esp_err_t scan_rx_l2_cb(void* pkt_data, uint16_t pkt_size, void* internal_buffer) {
 	const eth_hdr_t* eth_hdr = (const eth_hdr_t*)pkt_data;
-	const uint32_t flags = g_state.rx_flags;
+	const uint32_t flags = s_state.rx_flags;
 
-	const uint16_t rx_desired_min_pkt_size = g_state.rx_desired_min_pkt_size;
-	const uint16_t rx_desired_ether_type = g_state.rx_desired_ether_type;
-	const uint8_t rx_desired_ip_nexthdr = g_state.rx_desired_ip_nexthdr;
+	const uint16_t rx_desired_min_pkt_size = s_state.rx_desired_min_pkt_size;
+	const uint16_t rx_desired_ether_type = s_state.rx_desired_ether_type;
+	const uint8_t rx_desired_ip_nexthdr = s_state.rx_desired_ip_nexthdr;
 
-	g_state.rx_stat_total++;
+	s_state.rx_stat_total++;
 
 	// @todo Do we extract this entire thing to another function so we return instead of goto every other statement.
 	// But eh, gotos are fast.
-	if (!_SCN_BFLAG(flags, RX_FLAGS_CAPTURE) || s_rx_queue == NULL)
+	if (!(flags & RX_FLAGS_CAPTURE) || s_rx_queue == NULL)
 		goto _reject;
 
+	if (pkt_size < sizeof(eth_hdr_t))
+		goto _discard;
+
 	// We blindly assume that `rx_desired_min_pkt_size` will be enough. Meaning we didn't lie to ourselves.
-	// And of course, if that isn't the case then it will short circuit and thus skip checking `ether_type`
 	if (pkt_size < rx_desired_min_pkt_size || ntohs(eth_hdr->ether_type) != rx_desired_ether_type)
 		goto _reject;
 
-	const uint32_t cookie_entropy = g_state.cookie_entropy;
+	const uint32_t cookie_entropy = s_state.cookie_entropy;
 
 	if (ETHER_TYPE_IPV4 == rx_desired_ether_type) {
-		const ipv4_hdr_t* ipv4_hdr = (ipv4_hdr_t*)(eth_hdr + 1);
+		const ipv4_hdr_t* ipv4_hdr = (const ipv4_hdr_t*)(eth_hdr + 1);
 
 		if (ipv4_hdr->protocol != rx_desired_ip_nexthdr)
 			goto _reject;
 
 		if (IP_PROTO_TCP == rx_desired_ip_nexthdr) {
 			// Hocus-pocus the roles were reversed, we are now this packet's dst
-			const tcp_hdr_t* tcp_hdr = (tcp_hdr_t*)(ipv4_hdr + 1);
+			const tcp_hdr_t* tcp_hdr = (const tcp_hdr_t*)(ipv4_hdr + 1);
 			const uint32_t hash = cookie_ipv4_tcp(
 				ntohl(ipv4_hdr->dst_addr.u32),
 				ntohl(ipv4_hdr->src_addr.u32),
@@ -91,63 +95,76 @@ static esp_err_t scan_rx_l2_cb(void* pkt_data, uint16_t pkt_size, void* internal
 	}
 	// Implement IPv6
 	else {
-		assert(!"Invalid state or IPv6 not implemented");
-		ESP_LOGE(LOG_TAG, "Invalid state or IPv6 not implemented, aborting");
-		abort();
+		goto _reject;
 	}
 
 	// We got past the witches castle.
 	struct pbuf* pkt_buf = pbuf_alloc(PBUF_RAW, pkt_size, PBUF_RAM);
 
 	if (pkt_buf == NULL) {
-		g_state.rx_stat_failures++; // Failed to alloc
+		s_state.rx_stat_failures++; // Failed to alloc
 		goto _discard;
 	}
-	else if (pbuf_take(pkt_buf, pkt_data, pkt_size) == ERR_OK && xQueueSend(s_rx_queue, &pkt_buf, 0) == pdTRUE)
-		g_state.rx_stat_forwarded++;
-	else {
+	else if (pbuf_take(pkt_buf, pkt_data, pkt_size) != ERR_OK || xQueueSend(s_rx_queue, &pkt_buf, 0) != pdTRUE) {
 		pbuf_free(pkt_buf);
-		g_state.rx_stat_failures++; // Failed to enqueue
+		s_state.rx_stat_failures++; // Failed to enqueue
 		goto _discard;
 	}
 
+	s_state.rx_stat_forwarded++;
+	if (!(flags & RX_FLAGS_FORWARD) || s_sta_netif == NULL)
+		goto _discard; // Return iface buffer
+
+	return esp_netif_receive(s_sta_netif, pkt_data, pkt_size, internal_buffer);
+
 _reject:
 	if (s_sta_netif) {
-		g_state.rx_stat_rejected++;
+		s_state.rx_stat_rejected++;
 		return esp_netif_receive(s_sta_netif, pkt_data, pkt_size, internal_buffer);
 	}
 
 _discard:
 	// @todo Shouldn't we be discarding way more packets?? weird
-	g_state.rx_stat_discarded++;
+	s_state.rx_stat_discarded++;
 	esp_wifi_internal_free_rx_buffer(internal_buffer);
 	return ESP_OK;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void scanner_task_rx(void* _ptr) {
+static void scanner_rx_worker(void* task_param) {
+	_SCN_UNUSED(task_param);
+	ESP_LOGI(LOG_TAG, "[scanner_rx_worker] task initialized");
+
 	struct pbuf* pkt_buf;
 	uint32_t parsed = 0;
 
-	ESP_LOGI(LOG_TAG_NAME("scanner_task_rx"), "RX task initialized");
-
-	for (;;) {
+	while (1) {
 		if (xQueueReceive(s_rx_queue, &pkt_buf, portMAX_DELAY) != pdTRUE)
 			continue;
 
-		const eth_hdr_t* eth_hdr = (eth_hdr_t*)pkt_buf->payload;
-		const ipv4_hdr_t* ipv4_hdr = (ipv4_hdr_t*)(eth_hdr + 1);
-		const tcp_hdr_t* tcp_hdr = (tcp_hdr_t*)(ipv4_hdr + 1);
+		if (pkt_buf == NULL)
+			return;
 
-		uint16_t tcp_flags = TCP_DECODE_FLAGS(tcp_hdr->hdrsize_and_flags);
+		const eth_hdr_t* eth_hdr = (const eth_hdr_t*)pkt_buf->payload;
+		const ipv4_hdr_t* ipv4_hdr = (const ipv4_hdr_t*)(eth_hdr + 1);
+		const tcp_hdr_t* tcp_hdr = (const tcp_hdr_t*)(ipv4_hdr + 1);
+
+		const uint16_t tcp_flags = TCP_DECODE_FLAGS(ntohs(tcp_hdr->hdrsize_and_flags));
 
 		uint32_t src_addr = ntohl(ipv4_hdr->src_addr.u32);
 		uint16_t src_port = ntohs(tcp_hdr->src_port);
 
+		const char* state = "UNKNOWN";
+
+		if (tcp_flags & TCP_FG_RST)
+			state = "CLOSED";
+		else if (tcp_flags & TCP_FG_SYN)
+			state = "OPEN";
+
 		ESP_LOGI(
 			LOG_TAG,
 			"[%s] Address: %8X port: %hu",
-			(tcp_flags & (TCP_FG_SYN | TCP_FG_ACK)) ? "OPEN" : "CLOSED",
+			state,
 			src_addr,
 			src_port
 		);
@@ -158,40 +175,17 @@ void scanner_task_rx(void* _ptr) {
 			ESP_LOGI(
 				LOG_TAG,
 				"rx_total=%u rx_rejected=%u rx_discarded=%u rx_failures=%u",
-				g_state.rx_stat_total,
-				g_state.rx_stat_rejected,
-				g_state.rx_stat_discarded,
-				g_state.rx_stat_failures
+				s_state.rx_stat_total,
+				s_state.rx_stat_rejected,
+				s_state.rx_stat_discarded,
+				s_state.rx_stat_failures
 			);
 		}
 	}
 }
 
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
-void scan_l2_hook_init() {
-	if (s_rx_queue != NULL)
-		return;
-
-	s_rx_queue = xQueueCreate(SCAN_RX_QUEUE_LEN, sizeof(struct pbuf*));
-	if (s_rx_queue == NULL) {
-		ESP_LOGE(LOG_TAG, "No memory for the rx queue");
-		return;
-	}
-
-	s_sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-	if (s_sta_netif == NULL)
-		ESP_LOGW(LOG_TAG, "No WIFI_STA_DEF netif: frames will be captured but never forwarded");
-
-	ESP_ERROR_CHECK(esp_wifi_internal_reg_rxcb(WIFI_IF_STA, scan_rx_l2_cb));
-
-	if (xTaskCreate(scanner_task_rx, "scanner_task_rx", SCAN_RX_TASK_STACK, &g_state, SCAN_RX_TASK_PRIO, &s_rx_task) != pdPASS)
-		ESP_LOGE(LOG_TAG, "No memory for the rx task");
-
-	ESP_LOGI(LOG_TAG, "L2 gate init complete");
-}
-
-esp_err_t enqueue_tx_frame(struct pbuf* frame_buf) {
+static esp_err_t enqueue_tx_frame(struct pbuf* frame_buf) {
 	size_t attempts = 0;
 retry:
 	attempts++;
@@ -212,60 +206,53 @@ retry:
 	return ESP_OK;
 }
 
-void scanner_task_tx() {
-	blackrock32_t br32_address;
-	uint32_t address_count;
-	uint16_t port_count;
-
-	if (g_state.rx_desired_ether_type == ETHER_TYPE_IPV4) {
-		address_count = (uint32_t)ipv4range_count(&g_state.ip_range.v4);
-		blackrock32_init(
-			&br32_address,
-			address_count,
-			xorwow(&g_xorwow_state),
-			4
-		);
-	}
-	else {
-		ESP_LOGE(LOG_TAG, "IPv6 not implemented, aborting");
-		abort();
-	}
+void scanner_tx_worker(void* task_param) {
+	_SCN_UNUSED(task_param);
 
 	const size_t frame_len = sizeof(eth_hdr_t) + sizeof(ipv4_hdr_t) + sizeof(tcp_hdr_t);
-	struct pbuf* frame_buf = pbuf_alloc(PBUF_RAW, frame_len, PBUF_RAM);
+	const size_t frame_alloc = frame_len < 60 ? 60 : frame_len; // Ethernet minimum excluding the FCS
+	const uint64_t address_count = ipv4range_count(&s_state.ip_range.v4);
+	const uint32_t port_count = s_state.port_range.port_count;
+	uint32_t tx_fail = 0;
+	uint32_t sent = 0;
+
+	if (address_count == 0 || address_count > UINT32_MAX || port_count == 0 || s_state.ip_src.v4.u32 == 0) {
+		ESP_LOGE(LOG_TAG, "Scan config incomplete (bad ip/port range or source address)");
+		return;
+	}
+
+	s_state.rx_desired_ether_type = ETHER_TYPE_IPV4;
+	s_state.rx_desired_ip_nexthdr = IP_PROTO_TCP;
+	s_state.rx_desired_min_pkt_size = (uint16_t)frame_len;
+	s_state.cookie_entropy = xorwow(&g_xorwow_state);
+	s_state.rx_flags |= RX_FLAGS_CAPTURE;
+
+	blackrock32_t br32_address;
+	blackrock32_init(&br32_address, (uint32_t)address_count, xorwow(&g_xorwow_state), 4);
+
+	struct pbuf* frame_buf = pbuf_alloc(PBUF_RAW, (uint16_t)frame_alloc, PBUF_RAM);
 	if (frame_buf == NULL) {
 		ESP_LOGE(LOG_TAG, "pbuf_alloc failed");
 		return;
 	}
 
-	g_state.rx_desired_ether_type = ETHER_TYPE_IPV4;
-	g_state.rx_desired_ip_nexthdr = IP_PROTO_TCP;
-	g_state.rx_desired_min_pkt_size = frame_len;
-	g_state.cookie_entropy = xorwow(&g_xorwow_state);
-
-	port_count = g_state.port_range.port_count;
 	blackrock32_t br32_port;
-	blackrock32_init(
-		&br32_port,
-		port_count,
-		xorwow(&g_xorwow_state),
-		8
-	);
+	blackrock32_init(&br32_port, port_count, xorwow(&g_xorwow_state), 8);
 
 	// NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
-	memset(frame_buf->payload, 0, frame_len);
+	memset(frame_buf->payload, 0, frame_alloc);
 
 	eth_hdr_t* eth_hdr = (eth_hdr_t*)(frame_buf->payload);
 	ipv4_hdr_t* ipv4_hdr = (ipv4_hdr_t*)(eth_hdr + 1);
 	tcp_hdr_t* tcp_hdr = (tcp_hdr_t*)(ipv4_hdr + 1);
 
-	uint32_t src_addr = g_state.ip_src.v4.u32;
+	uint32_t src_addr = ntohl(s_state.ip_src.v4.u32);
 
 	//
 	// Ethernet
 	eth_hdr->ether_type = PP_HTONS(ETHER_TYPE_IPV4);
-	memmove(&eth_hdr->src_mac, &g_state.eth_src, 6); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
-	memmove(&eth_hdr->dst_mac, &g_state.eth_dst, 6); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+	memmove(&eth_hdr->src_mac, &s_state.eth_src, 6); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+	memmove(&eth_hdr->dst_mac, &s_state.eth_dst, 6); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 
 	//
 	// IPv4
@@ -294,10 +281,10 @@ void scanner_task_tx() {
 	tcp_hdr->checksum = 0x0000;
 	tcp_hdr->urgent_ptr = 0;
 
-	for (uint16_t port_idx = 0; port_idx < g_state.port_range.port_count; port_idx++) {
+	for (uint32_t port_idx = 0; port_idx < port_count; port_idx++) {
 		uint16_t dst_port = port_range_select(
-			&g_state.port_range,
-			blackrock32_shuffle(&br32_port, port_idx)
+			&s_state.port_range,
+			(uint16_t)blackrock32_shuffle(&br32_port, port_idx)
 		);
 		tcp_hdr->dst_port = htons(dst_port);
 
@@ -313,19 +300,86 @@ void scanner_task_tx() {
 			tcp_pseudo_hdr.dst_addr = ipv4_hdr->dst_addr.u32;
 
 			PRNG_XORSHIFT32(xorshift32_state);
-			uint16_t src_port = (uint16_t)xorshift32_state;
+			uint16_t src_port = (uint16_t)(xorshift32_state >> 16);
 
 			tcp_hdr->src_port = htons(src_port);
-			tcp_hdr->seq_num = htonl(cookie_ipv4_tcp(src_addr, dst_addr, src_port, dst_port, g_state.cookie_entropy));
+			tcp_hdr->seq_num = htonl(cookie_ipv4_tcp(src_addr, dst_addr, src_port, dst_port, s_state.cookie_entropy));
 
 			tcp_hdr->checksum = 0x0000;
 			uint32_t checksum = internet_checksum_process(&tcp_pseudo_hdr, sizeof(tcp_pseudo_hdr), 0);
 			checksum = internet_checksum_process(tcp_hdr, sizeof(tcp_hdr_t), checksum);
 			tcp_hdr->checksum = internet_checksum_finalize(checksum);
 
-			enqueue_tx_frame(frame_buf);
+			tx_fail = enqueue_tx_frame(frame_buf) == ESP_OK ? 0 : tx_fail + 1;
+
+			if (tx_fail > 256)
+				goto _done;
+
+			if ((++sent & 0x1FF) == 0)
+				vTaskDelay(1);
 		}
 	}
 
+_done:
 	pbuf_free(frame_buf);
+}
+
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
+void scan_l2_hook_init() {
+	if (s_rx_queue != NULL)
+		return;
+
+	s_rx_queue = xQueueCreate(SCAN_RX_QUEUE_LEN, sizeof(struct pbuf*));
+	if (s_rx_queue == NULL) {
+		ESP_LOGE(LOG_TAG, "No memory for the rx queue");
+		return;
+	}
+
+	s_sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+	if (s_sta_netif == NULL)
+		ESP_LOGW(LOG_TAG, "No WIFI_STA_DEF netif: frames will be captured but never forwarded");
+
+	ESP_ERROR_CHECK(esp_wifi_internal_reg_rxcb(WIFI_IF_STA, scan_rx_l2_cb));
+	ESP_LOGI(LOG_TAG, "L2 gate init complete");
+}
+
+scan_state_t* get_scan() {
+	return &s_state;
+}
+
+void start_scan() {
+	BaseType_t x_returned;
+
+	x_returned = xTaskCreate(
+		scanner_rx_worker,
+		"scanner_rx_worker",
+		SCAN_RX_TASK_STACK,
+		NULL,
+		SCAN_RX_TASK_PRIO,
+		&s_rx_task
+	);
+	if (x_returned != pdPASS) {
+		ESP_LOGE(LOG_TAG, "No memory for the rx task");
+		return;
+	}
+
+	x_returned = xTaskCreate(
+		scanner_tx_worker,
+		"scanner_tx_worker",
+		SCAN_TX_TASK_STACK,
+		NULL,
+		SCAN_TX_TASK_PRIO,
+		&s_tx_task
+	);
+	if (x_returned != pdPASS) {
+		ESP_LOGE(LOG_TAG, "No memory for the tx task");
+		return;
+	}
+}
+
+void stop_scan(TickType_t delay_ticks) {
+
+	vTaskDelay(delay_ticks);
+	s_state.rx_flags ^= RX_FLAGS_CAPTURE;
 }

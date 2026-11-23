@@ -56,8 +56,10 @@ typedef struct {
 	volatile uint32_t rx_stat_failures;  // Total packets that failed to enqueue
 } scan_state_t;
 
-extern scan_state_t g_state;
-void scan_l2_hook_init();
+void scan_l2_hook_init(void);
 
+scan_state_t* get_scan();
+void start_scan();
+void stop_scan();
 
 #endif
