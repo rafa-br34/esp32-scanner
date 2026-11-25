@@ -1,0 +1,5 @@
+#ifndef _INC_ESP32_SCANNER_STATUS
+#define _INC_ESP32_SCANNER_STATUS
+
+
+#endif

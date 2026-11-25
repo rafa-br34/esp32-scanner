@@ -58,8 +58,8 @@ typedef struct {
 void scan_l2_hook_init(void);
 
 scan_state_t* scan_get(void);
-void scan_start(void);
-void scan_stop(void);
+void scanner_start(void);
+void scanner_stop(void);
 bool scan_running(void);
 
 #endif

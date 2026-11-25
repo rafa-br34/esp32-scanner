@@ -168,9 +168,8 @@ static esp_err_t led_init_static(void) {
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void led_init(void) {
-	if (s_led_initialized) {
+	if (s_led_initialized)
 		return;
-	}
 
 	#if LED_TYPE == LED_TYPE_WS2812
 	esp_err_t err = led_init_ws2812();
@@ -189,20 +188,39 @@ void led_init(void) {
 }
 
 void led_rgb_set_color_brightness(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness) {
+	#if LED_TYPE == LED_TYPE_WS2812
 	led_set_state(
 		LED_BRIGHTNESS_SCALE(r, brightness),
 		LED_BRIGHTNESS_SCALE(g, brightness),
 		LED_BRIGHTNESS_SCALE(b, brightness),
 		0
 	);
+	#else
+	_SCN_UNUSED(r);
+	_SCN_UNUSED(g);
+	_SCN_UNUSED(b);
+	_SCN_UNUSED(brightness);
+	#endif
 }
 
 void led_rgb_set_color(uint8_t r, uint8_t g, uint8_t b) {
+	#if LED_TYPE == LED_TYPE_WS2812
 	led_set_state(r, g, b, 0);
+	#else
+	// A single LED has no colour: a colour write would just drive it dark
+	_SCN_UNUSED(r);
+	_SCN_UNUSED(g);
+	_SCN_UNUSED(b);
+	#endif
 }
 
 void led_static_set_state(uint8_t brightness) {
+	#if LED_TYPE == LED_TYPE_STATIC
 	led_set_state(0, 0, 0, brightness);
+	#else
+	// An addressable LED has no "static brightness": a write here would black it out
+	_SCN_UNUSED(brightness);
+	#endif
 }
 
 

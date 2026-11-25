@@ -137,8 +137,9 @@ void app_main(void) {
 	scan->ip_src.v4 = wifi_get_src_ipv4();
 
 	port_range_spec_t port_ranges[] = {
-		{.first = 22, .last = 22},
-		{.first = 80, .last = 80},
+		//{.first = 22, .last = 22},
+		//{.first = 80, .last = 80},
+		{.first = 631, .last = 631},
 	};
 	port_range_init(&scan->port_range, port_ranges, sizeof(port_ranges) / sizeof(port_range_spec_t));
 
@@ -156,7 +157,7 @@ void app_main(void) {
 	};
 	ipv4range_init(&scan->ip_range.v4, ipv4_ranges, sizeof(ipv4_ranges) / sizeof(ipv4range_spec_t));
 
-	scan_start();
+	scanner_start();
 	while (scan_running())
 		vTaskDelay(pdMS_TO_TICKS(10000));
 }

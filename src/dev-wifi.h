@@ -3,8 +3,8 @@
 
 #include "common.h"
 
-#include <freertos/event_groups.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/event_groups.h>
 #include <freertos/task.h>
 
 #include "stack-ethernet.h"

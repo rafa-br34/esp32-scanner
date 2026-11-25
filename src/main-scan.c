@@ -6,10 +6,10 @@
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
-#include <freertos/event_groups.h>
 #include <freertos/task.h>
 
 #include <esp_log.h>
+#include <esp_mac.h>
 #include <esp_netif.h>
 #include <esp_wifi.h>
 #include <esp_private/wifi.h>
@@ -256,9 +256,23 @@ void scanner_tx_worker(void* task_param) {
 	uint32_t tx_fail = 0;
 	uint32_t sent = 0;
 	struct pbuf* frame_buf = NULL;
+	const uint8_t* const dst_mac = s_state.eth_dst.bytes;
 
-	if (address_count == 0 || address_count > UINT32_MAX || port_count == 0 || s_state.ip_src.v4.u32 == 0) {
-		ESP_LOGE(LOG_TAG, "Scan config incomplete (bad ip/port range or source address)");
+	if (
+		address_count == 0 ||
+		address_count > UINT32_MAX ||
+		port_count == 0 ||
+		s_state.ip_src.v4.u32 == 0 ||
+		!(dst_mac[0] | dst_mac[1] | dst_mac[2] | dst_mac[3] | dst_mac[4] | dst_mac[5])
+	) {
+		ESP_LOGE(
+			LOG_TAG,
+			"Scan config incomplete: addrs=%llu ports=%u src=%08lx dst_mac=" MACSTR,
+			(unsigned long long)address_count,
+			port_count,
+			(unsigned long)s_state.ip_src.v4.u32,
+			MAC2STR(dst_mac)
+		);
 		goto _exit;
 	}
 
@@ -458,16 +472,16 @@ scan_state_t* scan_get(void) {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
-void scan_start(void) {
+void scanner_start(void) {
 	BaseType_t x_returned;
 
 	if (s_rx_queue == NULL) {
-		ESP_LOGE(LOG_TAG, "scan_start() before scan_l2_hook_init()");
+		ESP_LOGE(LOG_TAG, "scanner_start() before scan_l2_hook_init()");
 		return;
 	}
 
 	if (s_rx_running || s_tx_running) {
-		ESP_LOGW(LOG_TAG, "Scan already running, stop it prior to calling scan_start()");
+		ESP_LOGW(LOG_TAG, "Scan already running, stop it prior to calling scanner_start()");
 		return;
 	}
 
@@ -509,9 +523,9 @@ void scan_start(void) {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
-void scan_stop(void) {
+void scanner_stop(void) {
 	if (s_rx_queue == NULL) {
-		ESP_LOGW(LOG_TAG, "scan_stop() before scan_l2_hook_init()");
+		ESP_LOGW(LOG_TAG, "scanner_stop() before scan_l2_hook_init()");
 		return;
 	}
 

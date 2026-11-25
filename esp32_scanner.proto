@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+enum ScanType {
+
+}
+
+message IpRange {
+	bytes first = 1;
+	bytes last = 2;
+}
+
+message ScanBegin {
+
+}

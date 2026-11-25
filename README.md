@@ -30,7 +30,7 @@ Many features similar to Masscan got carried over but, of course, some compromis
 - Pruned version of BlackRock (Feistel network based shuffling algorithm).
 - XorShift based PRNGs (XorShift32 and XorWow) seeded from hardware RNGs.
 - Currently only supports IPv4 SYN scans (both SYN-ACKs and RSTs).
-- CBOR control protocol over serial or encrypted TCP (ChaCha20-Poly1305).
+- Protobuf control protocol over serial or encrypted TCP (ChaCha20-Poly1305).
 
 Now many of these features being downgraded are not exactly a big deal.  
 For instance while XXHash32 is not in any way cryptographically secure it doesn't really matter since TCP connections usually do not last more than 6 packets (3 handshake, 2 data). Empirical tests also have shown can perform 2-3x better than SipHash24 in RISC-V.  

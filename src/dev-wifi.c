@@ -6,9 +6,10 @@
 #include <netif/ethernet.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
-#include <esp_netif_net_stack.h>
+#include <freertos/task.h>
 #include <esp_system.h>
 #include <esp_netif.h>
+#include <esp_netif_net_stack.h>
 #include <esp_event.h>
 #include <esp_wifi.h>
 #include <esp_mac.h>
@@ -78,17 +79,17 @@ static void collect_src_data(esp_netif_t* esp_netif) {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-static void collect_dst_data(esp_netif_t* esp_netif) {
+static bool collect_dst_data(esp_netif_t* esp_netif) {
 	esp_netif_ip_info_t ip_info;
 	if (esp_netif_get_ip_info(esp_netif, &ip_info) != ESP_OK) {
 		ESP_LOGE(LOG_TAG, "Failed to get IP info");
-		return;
+		return false;
 	}
 
 	struct netif* lwip_netif = (struct netif*)esp_netif_get_netif_impl(esp_netif);
 	if (lwip_netif == NULL) {
 		ESP_LOGE(LOG_TAG, "Failed to get lwIP netif");
-		return;
+		return false;
 	}
 
 	struct eth_addr* eth_ret = NULL;
@@ -106,10 +107,15 @@ static void collect_dst_data(esp_netif_t* esp_netif) {
 		ESP_LOGI(LOG_TAG, "Gateway MAC: " MACSTR, MAC2STR(eth_ret->addr));
 		eth_addr_set(&s_dst_mac_addr, eth_ret->addr);
 		s_dst_ipv4_addr.u32 = ip_ret->addr;
+		UNLOCK_TCPIP_CORE();
+		return true;
 	}
-	else
-		ESP_LOGW(LOG_TAG, "Gateway MAC not in ARP cache");
+
+	// Nothing has routed yet, so the gateway is not in the ARP table: ask and let the caller retry
+	etharp_request(lwip_netif, (ip4_addr_t*)&ip_info.gw.addr);
 	UNLOCK_TCPIP_CORE();
+	ESP_LOGD(LOG_TAG, "Gateway MAC not in ARP cache yet");
+	return false;
 }
 
 
@@ -169,6 +175,22 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 	);
 
 	if (bits & WIFI_CONNECTED_BIT) {
+		collect_src_data(netif_ptr);
+
+		// The gateway only enters the ARP table once something tried to route to it,
+		// so kick a request and give the reply a moment to land
+		bool have_gw = false;
+
+		for (size_t arp_try = 0; arp_try < 20 && !have_gw; arp_try++) {
+			have_gw = collect_dst_data(netif_ptr);
+
+			if (!have_gw)
+				vTaskDelay(pdMS_TO_TICKS(100));
+		}
+
+		if (!have_gw)
+			ESP_LOGW(LOG_TAG, "Gateway MAC unresolved, scan frames will never leave the AP");
+
 		ESP_LOGI(LOG_TAG, "Connected to AP SSID: %s", wifi_ssid);
 		return true;
 	}
@@ -176,9 +198,6 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 		ESP_LOGI(LOG_TAG, "Failed to connect to SSID %s after %d retries", wifi_ssid, s_retry_max);
 		return false;
 	}
-
-	collect_src_data(netif_ptr);
-	collect_dst_data(netif_ptr);
 
 	return false;
 }

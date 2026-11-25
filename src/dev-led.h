@@ -89,7 +89,7 @@
 	#define LED_SCALE_COL_R(v)      LED_SCALE_COL(v, LED_INTENSITY_R)
 	#define LED_SCALE_COL_G(v)      LED_SCALE_COL(v, LED_INTENSITY_G)
 	#define LED_SCALE_COL_B(v)      LED_SCALE_COL(v, LED_INTENSITY_B)
-	#define led_scale_rgb(r, g, b)  led_scale_r(r), led_scale_r(g), led_scale_r(b)
+	#define led_scale_rgb(r, g, b)  led_scale_r(r), led_scale_g(g), led_scale_b(b)
 
 static inline __attribute__((always_inline)) uint8_t led_scale_r(uint8_t r) { return LED_SCALE_COL_R(r); }
 static inline __attribute__((always_inline)) uint8_t led_scale_g(uint8_t g) { return LED_SCALE_COL_G(g); }
