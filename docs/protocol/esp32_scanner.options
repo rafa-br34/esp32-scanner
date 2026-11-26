@@ -1,0 +1,13 @@
+# nanopb options for esp32_scanner.proto
+# These bounds are what make the bytes/repeated fields static instead of silently-dropping callbacks
+
+ScanRequest.address_range   max_count:128
+ScanRequest.port_range      max_count:64
+
+ValueRange.first            max_size:16
+ValueRange.last             max_size:16
+
+HostEntry.host_addr         max_size:16
+HostEntry.host_port         max_size:2
+
+ScanResponse.host_entries   max_count:16

@@ -1,0 +1,173 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/29.5.2 Chrome/142.0.7444.265 Electron/39.6.1 Safari/537.36" version="29.5.2">
+  <diagram name="Page-1" id="iCmX_IfgdKOplPiaguon">
+    <mxGraphModel dx="3218" dy="2330" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1024" pageHeight="1024" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-38" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-25">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#747474;" value="Radio / Physical" vertex="1">
+          <mxGeometry height="100" width="200" x="-220" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-40" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-24">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-23" parent="1" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#4D4D4D;fillStyle=auto;perimeterSpacing=0;" value="&lt;font face=&quot;Fira Code&quot;&gt;ieee80211_decap()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="220" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-45" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-24" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-44">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-24" parent="1" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#4D4D4D;fillStyle=auto;perimeterSpacing=0;" value="&lt;font face=&quot;Fira Code&quot;&gt;ieee80211_deliver_data()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="440" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-39" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-25" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-23">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-25" parent="1" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#4D4D4D;fillStyle=auto;perimeterSpacing=0;" value="&lt;font face=&quot;Fira Code&quot;&gt;lmacRxDone()&lt;br&gt;&lt;/font&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;lmacProcessRxSucData()&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="200" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-71" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-42" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-68">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-42" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#004C99;strokeColor=#003366;" value="&lt;font face=&quot;Fira Code&quot;&gt;esp_netif_receive()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="940" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-69" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-44" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-42">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-70" connectable="0" parent="VlV75ZhVq94LgVYZMZhy-69" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="FORWARD" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-44" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#990000;strokeColor=#660000;" value="&lt;font face=&quot;Fira Code&quot;&gt;scan_l2_rx_cb()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="660" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-48" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;esp_netif/esp_netif_lwip.c&lt;/font&gt;&lt;/div&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;Wrapped by&amp;nbsp;&lt;font face=&quot;Fira Code&quot;&gt;&lt;code&gt;wifi_sta_receive&lt;/code&gt;()&lt;/font&gt;&lt;/font&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="940" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-73" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-49" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-62">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-74" connectable="0" parent="VlV75ZhVq94LgVYZMZhy-73" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="ENQUEUE" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-49" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;src/main-scan.c&lt;/font&gt;&lt;/div&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;Overwrites&amp;nbsp;&lt;font face=&quot;Fira Code&quot; style=&quot;&quot;&gt;&lt;code style=&quot;&quot;&gt;wifi_sta_receive&lt;/code&gt;()&lt;/font&gt;&lt;/font&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="660" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-50" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;libpp.a/lmac.o&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-51" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;libnet80211.a&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="220" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-52" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;Hardware&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="-220" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-53" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;libnet80211.a&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="440" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-59" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;rounded=0;fontSize=22;fontStyle=1" value="ESP32-Scanner RX Pathway (Integrated STA)" vertex="1">
+          <mxGeometry height="40" width="640" x="-220" y="-60" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-60" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#994C00;strokeColor=#663300;" value="&lt;span style=&quot;font-family: &amp;quot;Fira Code&amp;quot;;&quot;&gt;scanner_task_rx&lt;/span&gt;&lt;font face=&quot;Fira Code&quot;&gt;()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="440" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-61" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;src/main-scan.c&lt;/font&gt;&lt;/div&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;Prepares and emits scan output&lt;/font&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="440" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-63" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-62" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-60">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-62" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#4C0099;strokeColor=#330066;" value="&lt;font face=&quot;Fira Code&quot;&gt;Ring buffer&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="660" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-66" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;src/main-scan.c&lt;/font&gt;&lt;/div&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;&lt;code style=&quot;&quot;&gt;&lt;font face=&quot;Helvetica&quot;&gt;FreeRTOS&amp;nbsp;&lt;/font&gt;&lt;font face=&quot;Fira Code&quot;&gt;xQueueCreate&lt;/font&gt;&lt;/code&gt;&lt;font face=&quot;Fira Code&quot;&gt;()&lt;/font&gt;&lt;/font&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="660" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-68" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#004C99;strokeColor=#003366;" value="&lt;font face=&quot;Fira Code&quot;&gt;wlanif_input()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="1160" as="geometry" />
+        </mxCell>
+        <mxCell id="EruW8PMZlbA7ZzTWhoOq-1" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-72" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-75">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-72" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;lwip/port/esp32/wlanif.c&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="1160" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="EruW8PMZlbA7ZzTWhoOq-2" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-75" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-79">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-75" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#00994D;strokeColor=#006633;" value="&lt;font face=&quot;Fira Code&quot;&gt;tcpip_input()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="1160" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-77" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;lwip/src/api/tcpip.c&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;lwIP ingress&lt;/font&gt;&lt;/div&gt;&lt;span data-subtree=&quot;aimfl,mfl&quot; style=&quot;font-family: &amp;quot;Google Sans&amp;quot;, Arial, sans-serif, &amp;quot;Noto Color Emoji&amp;quot;; font-size: 16px; margin: 0px; border-bottom: 0px rgb(230, 232, 240);&quot;&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="1160" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-83" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-79" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-82">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-79" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#00994D;strokeColor=#006633;" value="&lt;font face=&quot;Fira Code&quot;&gt;ethernet_input()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="1160" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-81" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;lwip/src/netif/ethernet.c&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;span data-subtree=&quot;aimfl,mfl&quot; style=&quot;font-family: &amp;quot;Google Sans&amp;quot;, Arial, sans-serif, &amp;quot;Noto Color Emoji&amp;quot;; font-size: 16px; margin: 0px; border-bottom: 0px rgb(230, 232, 240);&quot;&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="1100" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-86" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-82" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-85">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-82" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#00994D;strokeColor=#006633;" value="&lt;font face=&quot;Fira Code&quot;&gt;ip4_input()&lt;/font&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;etharp_input()&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="940" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-84" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;lwip/src/core/ipv4/&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;span data-subtree=&quot;aimfl,mfl&quot; style=&quot;font-family: &amp;quot;Google Sans&amp;quot;, Arial, sans-serif, &amp;quot;Noto Color Emoji&amp;quot;; font-size: 16px; margin: 0px; border-bottom: 0px rgb(230, 232, 240);&quot;&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="880" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-90" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-85" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;" target="VlV75ZhVq94LgVYZMZhy-88">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-85" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#00994D;strokeColor=#006633;" value="&lt;font face=&quot;Fira Code&quot;&gt;pbuf_free()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="660" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-87" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;lwip/src/core/pbuf.c&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;span data-subtree=&quot;aimfl,mfl&quot; style=&quot;font-family: &amp;quot;Google Sans&amp;quot;, Arial, sans-serif, &amp;quot;Noto Color Emoji&amp;quot;; font-size: 16px; margin: 0px; border-bottom: 0px rgb(230, 232, 240);&quot;&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="660" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-100" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-88" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-92">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-88" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#004C99;strokeColor=#003366;" value="&lt;font face=&quot;Fira Code&quot;&gt;lwip_netif_wifi_&lt;/font&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;free_rx_buffer()&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="440" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-91" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;lwip/port/esp32/wlanif.c&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="440" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-102" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-92" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-95">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-92" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#004C99;strokeColor=#003366;" value="&lt;font face=&quot;Fira Code&quot;&gt;esp_netif_free_rx_buffer()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="220" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-94" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;esp_netif/esp_netif_lwip.c&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="220" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-98" edge="1" parent="1" source="VlV75ZhVq94LgVYZMZhy-95" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="VlV75ZhVq94LgVYZMZhy-97">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-95" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#004C99;strokeColor=#003366;" value="&lt;font face=&quot;Fira Code&quot;&gt;wifi_free()&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="200" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-96" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;esp_wifi/src/wifi_netif.c&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot; style=&quot;font-size: 10px;&quot;&gt;driver_free_rx_buffer&lt;/font&gt;&lt;span style=&quot;color: rgba(0, 0, 0, 0); font-family: monospace; font-size: 0px; text-align: start; text-wrap-mode: nowrap; background-color: transparent;&quot;&gt;%3CmxGraphModel%3E%3Croot%3E%3CmxCell%20id%3D%220%22%2F%3E%3CmxCell%20id%3D%221%22%20parent%3D%220%22%2F%3E%3CmxCell%20id%3D%222%22%20parent%3D%221%22%20style%3D%22text%3Bhtml%3D1%3BwhiteSpace%3Dwrap%3BstrokeColor%3Dnone%3BfillColor%3Dnone%3Balign%3Dcenter%3BverticalAlign%3Dmiddle%3Brounded%3D0%3BfontSize%3D9%3B%22%20value%3D%22%26lt%3Bdiv%26gt%3B%26lt%3Bfont%20face%3D%26quot%3BFira%20Code%26quot%3B%26gt%3Besp_netif%2Fesp_netif_lwip.c%26lt%3B%2Ffont%26gt%3B%26lt%3B%2Fdiv%26gt%3B%26lt%3Bdiv%26gt%3B%26lt%3Bfont%20face%3D%26quot%3BFira%20Code%26quot%3B%26gt%3B%26lt%3Bbr%26gt%3B%26lt%3B%2Ffont%26gt%3B%26lt%3B%2Fdiv%26gt%3B%22%20vertex%3D%221%22%3E%3CmxGeometry%20height%3D%2240%22%20width%3D%22200%22%20x%3D%22440%22%20y%3D%22420%22%20as%3D%22geometry%22%2F%3E%3C%2FmxCell%3E%3C%2Froot%3E%3C%2FmxGraphModel%3E&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-97" parent="1" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#4D4D4D;fillStyle=auto;perimeterSpacing=0;" value="&lt;font face=&quot;Fira Code&quot;&gt;esp_wifi_internal_&lt;br&gt;&lt;/font&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;free_rx_buffer()&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="-220" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="VlV75ZhVq94LgVYZMZhy-99" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=9;" value="&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;libpp.a/if_hwctrl.o&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Fira Code&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="200" x="-220" y="340" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
