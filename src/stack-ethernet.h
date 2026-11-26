@@ -15,6 +15,12 @@ typedef union __attribute__((packed)) {
 	uint8_t bytes[6];
 } eth_addr_t;
 
+#define MACFMT_STR      "%02X:%02X:%02X:%02X:%02X:%02X"
+#define MACFMT_ARR(mac) (((const uint8_t* const)(mac))[0]), (((const uint8_t* const)(mac))[1]), \
+						(((const uint8_t* const)(mac))[2]), (((const uint8_t* const)(mac))[3]), \
+						(((const uint8_t* const)(mac))[4]), (((const uint8_t* const)(mac))[5])
+#define MACFMT_VAL(mac) MACFMT_ARR((mac)->bytes)
+
 static inline __attribute__((always_inline)) void eth_addr_set(eth_addr_t* dst, const void* src) {
 	dst->bytes[0] = ((const uint8_t*)src)[0];
 	dst->bytes[1] = ((const uint8_t*)src)[1];

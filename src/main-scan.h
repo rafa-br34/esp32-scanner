@@ -43,6 +43,9 @@ typedef struct {
 	eth_addr_t eth_src;
 	eth_addr_t eth_dst;
 
+	volatile uint32_t tx_stat_total;
+	volatile uint32_t tx_stat_failure;
+
 	volatile uint32_t rx_flags;
 	volatile uint16_t rx_desired_ether_type;
 	volatile uint16_t rx_desired_min_pkt_size; // ENSURE that this value is correct, may read out of bounds otherwise

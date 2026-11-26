@@ -9,7 +9,6 @@
 #include <freertos/task.h>
 
 #include <esp_log.h>
-#include <esp_mac.h>
 #include <esp_netif.h>
 #include <esp_wifi.h>
 #include <esp_private/wifi.h>
@@ -177,9 +176,9 @@ static void scanner_rx_worker(void* task_param) {
 
 		ESP_LOGI(
 			LOG_TAG,
-			"[%s] Address: %8X port: %hu",
+			"[%s] Address: " IPV4FMT_STR " port: %hu",
 			state,
-			src_addr,
+			IPV4FMT_U32(src_addr),
 			src_port
 		);
 
@@ -230,7 +229,7 @@ retry:
 	esp_err_t err = esp_wifi_internal_tx(WIFI_IF_STA, frame_buf->payload, frame_buf->len);
 
 	if (err == ESP_ERR_NO_MEM && attempts < 8) {
-		vTaskDelay(10);
+		vTaskDelay(2);
 		goto retry;
 	}
 	else if (err != ESP_OK) {
@@ -267,11 +266,11 @@ void scanner_tx_worker(void* task_param) {
 	) {
 		ESP_LOGE(
 			LOG_TAG,
-			"Scan config incomplete: addrs=%llu ports=%u src=%08lx dst_mac=" MACSTR,
+			"Scan config incomplete: addrs=%llu ports=%u src=%08lx dst_mac=" MACFMT_STR,
 			(unsigned long long)address_count,
 			port_count,
 			(unsigned long)s_state.ip_src.v4.u32,
-			MAC2STR(dst_mac)
+			MACFMT_ARR(dst_mac)
 		);
 		goto _exit;
 	}

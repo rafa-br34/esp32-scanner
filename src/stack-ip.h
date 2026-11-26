@@ -26,6 +26,17 @@ typedef union __attribute__((packed)) {
 
 #define IPV4_LITERAL_TO_U32(a, b, c, d) ((((uint32_t)(a) & 0xFFu) << 24) | (((uint32_t)(b) & 0xFFu) << 16) | (((uint32_t)(c) & 0xFFu) << 8) | (((uint32_t)(d) & 0xFFu)))
 
+#define IPV4FMT_STR       "%d.%d.%d.%d"
+#define IPV4FMT_VAL(ipv4) (ipv4)->bytes[0], \
+						  (ipv4)->bytes[1], \
+						  (ipv4)->bytes[2], \
+						  (ipv4)->bytes[3]
+#define IPV4FMT_U32(ipv4) ((ipv4) >> 24) & 0xFF, \
+						  ((ipv4) >> 16) & 0xFF, \
+						  ((ipv4) >> 8) & 0xFF,  \
+						  (ipv4) & 0xFF
+
+
 typedef struct __attribute__((packed)) {
 	uint32_t src_addr;
 	uint32_t dst_addr;
@@ -97,6 +108,17 @@ typedef union __attribute__((packed)) {
 	} u32;
 	uint8_t bytes[16];
 } ipv6_addr_t;
+
+
+#define IPV6FMT_STR       "%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x"
+#define IPV6FMT_VAL(ipv6) (ipv6)->bytes[0], (ipv6)->bytes[1],   \
+						  (ipv6)->bytes[2], (ipv6)->bytes[3],   \
+						  (ipv6)->bytes[4], (ipv6)->bytes[5],   \
+						  (ipv6)->bytes[6], (ipv6)->bytes[7],   \
+						  (ipv6)->bytes[8], (ipv6)->bytes[9],   \
+						  (ipv6)->bytes[10], (ipv6)->bytes[11], \
+						  (ipv6)->bytes[12], (ipv6)->bytes[13], \
+						  (ipv6)->bytes[14], (ipv6)->bytes[15]
 
 
 struct __attribute__((packed)) ipv6_pseudo_hdr_t {

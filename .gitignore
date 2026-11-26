@@ -6,10 +6,10 @@
 .pio/
 build/
 sdkconfig.*
+*.drawio.bkp
 
 compile_commands.json
 __pycache__/
-
 
 pocs/
 poc/
