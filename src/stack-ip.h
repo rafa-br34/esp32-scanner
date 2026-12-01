@@ -30,7 +30,7 @@ typedef union __attribute__((packed)) {
 #define IPV4FMT_ARR(ipv4) ((const uint8_t*)(ipv4))[0], \
 						  ((const uint8_t*)(ipv4))[1], \
 						  ((const uint8_t*)(ipv4))[2], \
-						  ((const uint8_t*)(ipv4))[3],
+						  ((const uint8_t*)(ipv4))[3]
 #define IPV4FMT_VAL(ipv4) (ipv4)->bytes[0], \
 						  (ipv4)->bytes[1], \
 						  (ipv4)->bytes[2], \

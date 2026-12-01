@@ -1,6 +1,7 @@
 #include "common.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <netif/ethernet.h>
 #include <string.h>
 #include <freertos/FreeRTOS.h>
@@ -11,6 +12,7 @@
 #include <esp_event.h>
 #include <esp_log.h>
 
+#include "comms-protocol.h"
 #include "crypto-internet-checksum.h"
 #include "crypto-xorshift.h"
 #include "dev-led.h"
@@ -66,6 +68,42 @@ char* nvs_param_str(nvs_handle_t nvs_ptr, const char* str_name, size_t* str_size
 	return str_val;
 }
 
+// Reads a string without prompting for it: the control channel is optional, so a
+// missing key means "not provisioned", not "ask the operator over UART".
+static bool nvs_param_read_str(nvs_handle_t nvs_ptr, const char* str_name, char* buffer, size_t buffer_size) {
+	size_t length = buffer_size;
+
+	return nvs_get_str(nvs_ptr, str_name, buffer, &length) == ESP_OK;
+}
+
+static int hex_nibble(char digit) {
+	if (digit >= '0' && digit <= '9')
+		return digit - '0';
+	if (digit >= 'a' && digit <= 'f')
+		return digit - 'a' + 10;
+	if (digit >= 'A' && digit <= 'F')
+		return digit - 'A' + 10;
+
+	return -1;
+}
+
+static bool hex_decode(const char* text, uint8_t* data, size_t data_size) {
+	if (text == NULL || data == NULL || strlen(text) != (data_size * 2))
+		return false;
+
+	for (size_t idx = 0; idx < data_size; idx++) {
+		const int high = hex_nibble(text[idx * 2]);
+		const int low = hex_nibble(text[(idx * 2) + 1]);
+
+		if (high < 0 || low < 0)
+			return false;
+
+		data[idx] = (uint8_t)((high << 4) | low);
+	}
+
+	return true;
+}
+
 
 void app_main(void) {
 	led_init();
@@ -112,6 +150,57 @@ void app_main(void) {
 			break;
 	}
 	nvs_commit(nvs_pointer);
+
+	// The control channel is optional: without a provisioned host/port/key the
+	// firmware keeps the hardcoded development scan. Fail closed on a partial
+	// configuration rather than silently running unencrypted.
+	bool comms_configured = false;
+	bool control_channel = false;
+	char comms_host[64] = {0};
+	char comms_port_text[8] = {0};
+	char comms_key_curr_text[(PROTOCOL_KEY_SIZE * 2) + 1] = {0};
+	char comms_key_next_text[(PROTOCOL_KEY_SIZE * 2) + 1] = {0};
+	uint8_t comms_key_curr[PROTOCOL_KEY_SIZE] = {0};
+	uint8_t comms_key_next[PROTOCOL_KEY_SIZE] = {0};
+	uint16_t comms_port = 0;
+
+	if (!nvs_param_read_str(nvs_pointer, "comms_host_addr", comms_host, sizeof(comms_host))) {
+		ESP_LOGI(LOG_TAG, "No control channel provisioned, using the development scan");
+	}
+	else if (!nvs_param_read_str(nvs_pointer, "comms_host_port", comms_port_text, sizeof(comms_port_text))) {
+		ESP_LOGE(LOG_TAG, "comms_host_addr is set but comms_host_port is not, control channel disabled");
+	}
+	else if (!nvs_param_read_str(nvs_pointer, "comms_key_curr", comms_key_curr_text, sizeof(comms_key_curr_text)) ||
+			 !hex_decode(comms_key_curr_text, comms_key_curr, sizeof(comms_key_curr))) {
+		ESP_LOGE(
+			LOG_TAG,
+			"comms_key_curr is missing or not %u hex characters, control channel disabled",
+			(unsigned)(PROTOCOL_KEY_SIZE * 2)
+		);
+	}
+	else {
+		const unsigned long parsed_port = strtoul(comms_port_text, NULL, 10);
+
+		if (parsed_port == 0 || parsed_port > 65535) {
+			ESP_LOGE(LOG_TAG, "comms_host_port \"%s\" is not a port, control channel disabled", comms_port_text);
+		}
+		else {
+			comms_port = (uint16_t)parsed_port;
+			comms_configured = true;
+
+			// Only present when a reboot interrupted a rekey handover, in which
+			// case both keys have to be accepted until the host proves one
+			if (nvs_param_read_str(nvs_pointer, "comms_key_next", comms_key_next_text, sizeof(comms_key_next_text)) &&
+				!hex_decode(comms_key_next_text, comms_key_next, sizeof(comms_key_next))) {
+				ESP_LOGW(
+					LOG_TAG,
+					"comms_key_next is not %u hex characters, ignoring it",
+					(unsigned)(PROTOCOL_KEY_SIZE * 2)
+				);
+			}
+		}
+	}
+
 	nvs_close(nvs_pointer);
 
 	free(host_wifi_ssid_str);
@@ -136,6 +225,29 @@ void app_main(void) {
 	wifi_get_dst_mac(&scan->eth_dst);
 	scan->ip_src.v4 = wifi_get_src_ipv4();
 
+	if (comms_configured) {
+		protocol_config_t protocol_config = {
+			.host_addr = comms_host,
+			.host_port = comms_port,
+		};
+
+		memcpy(protocol_config.key_curr, comms_key_curr, sizeof(protocol_config.key_curr));
+		memcpy(protocol_config.key_next, comms_key_next, sizeof(protocol_config.key_next));
+
+		// From here on the host decides what gets scanned: ranges arrive in a
+		// ScanRequest, results leave in ScanResponse, and ScanStop ends it.
+		control_channel = protocol_init(&protocol_config);
+
+		if (!control_channel)
+			ESP_LOGE(LOG_TAG, "Control channel failed to start, falling back to the development scan");
+	}
+
+	if (control_channel) {
+		for (;;)
+			vTaskDelay(pdMS_TO_TICKS(10000));
+	}
+
+	// Development scan: fixed ranges, no control channel
 	port_range_spec_t port_ranges[] = {
 		//{.first = 22, .last = 22},
 		//{.first = 80, .last = 80},

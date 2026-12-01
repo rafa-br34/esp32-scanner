@@ -28,6 +28,7 @@ typedef enum {
 
 typedef struct {
 	TickType_t stop_time;
+	TickType_t start_time;   // Set by scanner_start(), the reference for HostEntry.elapsed_ms
 	uint32_t cookie_entropy; // Choosen at the beginning of every scan
 
 	port_range_t port_range;

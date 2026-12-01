@@ -1,5 +1,7 @@
 #include "main-scan.h"
 
+#include "comms-protocol.h"
+
 #include <stdbool.h>
 #include <string.h>
 #include <assert.h>
@@ -181,6 +183,29 @@ static void scanner_rx_worker(void* task_param) {
 			IPV4FMT_U32(src_addr),
 			src_port
 		);
+
+		// Same classification, on the wire. The protocol layer owns the queue and
+		// drops entries instead of blocking the RX worker.
+		HostEntry host_entry = HostEntry_init_zero;
+
+		host_entry.host_addr.size = sizeof(uint32_t);
+		// Already in network order on the wire, which is the schema's contract
+		memcpy(host_entry.host_addr.bytes, &ipv4_hdr->src_addr.u32, sizeof(uint32_t));
+		host_entry.host_port.size = sizeof(uint16_t);
+		memcpy(host_entry.host_port.bytes, &tcp_hdr->src_port, sizeof(uint16_t));
+
+		if (tcp_flags & TCP_FG_RST) {
+			host_entry.host_state = HostState_HOST_STATE_TCP_CLOSED;
+			host_entry.host_state_reason = HostStateReason_HOST_STATE_REASON_RST;
+		}
+		else if (tcp_flags & TCP_FG_SYN) {
+			host_entry.host_state = HostState_HOST_STATE_TCP_OPEN;
+			host_entry.host_state_reason = HostStateReason_HOST_STATE_REASON_SYN_ACK;
+		}
+
+		host_entry.elapsed_ms = (uint32_t)((xTaskGetTickCount() - s_state.start_time) * portTICK_PERIOD_MS);
+
+		protocol_tx_host_entry(&host_entry);
 
 		pbuf_free(pkt_buf);
 	}
@@ -487,6 +512,8 @@ void scanner_start(void) {
 	// Drain possibly stale semaphores
 	xSemaphoreTake(s_rx_task_halted, 0);
 	xSemaphoreTake(s_tx_task_halted, 0);
+
+	s_state.start_time = xTaskGetTickCount();
 
 	s_rx_running = true;
 	x_returned = xTaskCreate(

@@ -12,8 +12,10 @@ HostEntry.host_port          max_size:2
 
 ScanResponse.host_entries    max_count:16
 
+RekeyRequest.new_key         max_size:32
 
-ConfigRequest.wifi_sta_ssid max_size:32
-ConfigRequest.wifi_sta_pass max_size:64
+ConfigRequest.wifi_sta_ssid  max_size:32
+ConfigRequest.wifi_sta_pass  max_size:64
 ConfigRequest.comms_host_addr max_size:64
 ConfigRequest.comms_host_port max_size:8
+ConfigRequest.comms_host_port max_size:32

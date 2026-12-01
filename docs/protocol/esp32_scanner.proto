@@ -9,6 +9,8 @@ message Envelope {
 		ScanStop stop = 5;
 		RekeyRequest rekey_request = 6;
 		RekeyResponse rekey_response = 7;
+		ConfigRequest config_request = 8;
+		ConfigResponse config_response = 9;
 	}
 }
 
@@ -116,6 +118,7 @@ message ConfigRequest {
 	optional string wifi_sta_pass = 2;
 	optional string comms_host_addr = 3;
 	optional string comms_host_port = 4;
+	optional string comms_host_key = 5;
 }
 
 message ConfigResponse {
