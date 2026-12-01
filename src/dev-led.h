@@ -8,26 +8,25 @@
 #include <sdkconfig.h>
 
 /*
- * The LED flavour is picked at preprocessor time because boards without an
- * addressable LED must not pull in the RMT driver, so these are plain macros
- * rather than an enum: `#if LED_TYPE == LED_TYPE_WS2812` is only meaningful
- * for macros. The API below is only compiled in when the LED is enabled;
+ * The LED flavour is picked at preprocessor time.
+ * Boards without an addressable LED must not pull in the RMT driver.
+ * The API below is only compiled in when the LED is enabled;
  * otherwise no-op macros keep callers compiling unchanged.
  */
 #define LED_TYPE_STATIC 0
 #define LED_TYPE_WS2812 1
 
-#ifndef LED_ENABLE
-	#define LED_ENABLE 1
-#endif
-
 /* Override board LED config here
+#define LED_ENABLE             1
 #define LED_GPIO               8
 #define LED_TYPE               LED_TYPE_STATIC
-#define LED_ACTIVE_LEVEL       1   // LED_TYPE_STATIC only: 1 = high turns it on
+#define LED_ACTIVE_LEVEL       1    // LED_TYPE_STATIC only: 1 = high turns it on
 #define LED_STATIC_PWM_FREQ_HZ 5000 // LED_TYPE_STATIC only
 // */
 
+#ifndef LED_ENABLE
+	#define LED_ENABLE 1
+#endif
 
 #if LED_ENABLE == 1
 	#if !defined(LED_GPIO) && !defined(LED_TYPE)
@@ -62,12 +61,13 @@
 		#error "Unsupported LED_TYPE. Use LED_TYPE_STATIC or LED_TYPE_WS2812"
 	#endif
 
-	#ifndef LED_ACTIVE_LEVEL
-		#define LED_ACTIVE_LEVEL 1
-	#endif
-
-	#ifndef LED_STATIC_PWM_FREQ_HZ
-		#define LED_STATIC_PWM_FREQ_HZ 5000
+	#if LED_TYPE == LED_TYPE_STATIC
+		#ifndef LED_ACTIVE_LEVEL
+			#define LED_ACTIVE_LEVEL 1
+		#endif
+		#ifndef LED_STATIC_PWM_FREQ_HZ
+			#define LED_STATIC_PWM_FREQ_HZ 5000
+		#endif
 	#endif
 
 	#if LED_TYPE == LED_TYPE_WS2812
@@ -91,6 +91,7 @@
 	#define LED_SCALE_COL_B(v)      LED_SCALE_COL(v, LED_INTENSITY_B)
 	#define led_scale_rgb(r, g, b)  led_scale_r(r), led_scale_g(g), led_scale_b(b)
 
+// These is mostly just here so clang-tidy doesn't complain about macro expansion
 static inline __attribute__((always_inline)) uint8_t led_scale_r(uint8_t r) { return LED_SCALE_COL_R(r); }
 static inline __attribute__((always_inline)) uint8_t led_scale_g(uint8_t g) { return LED_SCALE_COL_G(g); }
 static inline __attribute__((always_inline)) uint8_t led_scale_b(uint8_t b) { return LED_SCALE_COL_B(b); }

@@ -27,6 +27,10 @@ typedef union __attribute__((packed)) {
 #define IPV4_LITERAL_TO_U32(a, b, c, d) ((((uint32_t)(a) & 0xFFu) << 24) | (((uint32_t)(b) & 0xFFu) << 16) | (((uint32_t)(c) & 0xFFu) << 8) | (((uint32_t)(d) & 0xFFu)))
 
 #define IPV4FMT_STR       "%d.%d.%d.%d"
+#define IPV4FMT_ARR(ipv4) ((const uint8_t*)(ipv4))[0], \
+						  ((const uint8_t*)(ipv4))[1], \
+						  ((const uint8_t*)(ipv4))[2], \
+						  ((const uint8_t*)(ipv4))[3],
 #define IPV4FMT_VAL(ipv4) (ipv4)->bytes[0], \
 						  (ipv4)->bytes[1], \
 						  (ipv4)->bytes[2], \
@@ -111,6 +115,14 @@ typedef union __attribute__((packed)) {
 
 
 #define IPV6FMT_STR       "%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x"
+#define IPV6FMT_ARR(ipv6) ((const uint8_t*)(ipv6))[0], ((const uint8_t*)(ipv6))[1],   \
+						  ((const uint8_t*)(ipv6))[2], ((const uint8_t*)(ipv6))[3],   \
+						  ((const uint8_t*)(ipv6))[4], ((const uint8_t*)(ipv6))[5],   \
+						  ((const uint8_t*)(ipv6))[6], ((const uint8_t*)(ipv6))[7],   \
+						  ((const uint8_t*)(ipv6))[8], ((const uint8_t*)(ipv6))[9],   \
+						  ((const uint8_t*)(ipv6))[10], ((const uint8_t*)(ipv6))[11], \
+						  ((const uint8_t*)(ipv6))[12], ((const uint8_t*)(ipv6))[13], \
+						  ((const uint8_t*)(ipv6))[14], ((const uint8_t*)(ipv6))[15]
 #define IPV6FMT_VAL(ipv6) (ipv6)->bytes[0], (ipv6)->bytes[1],   \
 						  (ipv6)->bytes[2], (ipv6)->bytes[3],   \
 						  (ipv6)->bytes[4], (ipv6)->bytes[5],   \

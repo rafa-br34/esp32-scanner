@@ -7,7 +7,7 @@
   - [Overview](#overview)
   - [Motivation](#motivation)
   - [Usage](#usage)
-    - [CBOR Schema](#cbor-schema)
+    - [Communication protocol](#communication-protocol)
     - [Status LED](#status-led)
     - [Addressable LEDs](#addressable-leds)
     - [Static LEDs](#static-leds)
@@ -42,7 +42,19 @@ It's also worth noting that the RX path won't track retransmits.
 
 ## Usage
 
-### CBOR Schema
+### Communication protocol
+
+The communication protocol is simply a TCP stream. In which every message has the following pattern:  
+
+`<u16 msg_size><u32 msg_nonce><u8[] msg_data>`
+
+Where:
+
+- `msg_size`: The total message size, including the full 80-bits of this preamble.
+- `msg_nonce`: The lower 32-bits of the ChaCha20-Poly1305 nonce.
+- `msg_data`: The ChaCha20-Poly1305 encrypted protobuf message.
+
+The protobuf schema can be found in [docs/protocol/esp32_scanner.proto](docs/protocol/esp32_scanner.proto)
 
 ### Status LED
 
@@ -69,7 +81,7 @@ The following list defines the meaning for LED behavior:
 | 1 blinks/sec, 50% brightness      | Operational, waiting tasks.              |
 | 4 blinks/sec, evolving brightness | Operational, scan ongoing.               |
 
-All communication to the SoC except initial setup is done via CBOR
+All communication to the SoC except initial setup is done via ProtoBuf
 
 ## Moving forward
 

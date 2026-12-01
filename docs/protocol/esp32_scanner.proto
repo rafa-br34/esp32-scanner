@@ -7,6 +7,8 @@ message Envelope {
 		ScanRequest request = 3;
 		ScanResponse response = 4;
 		ScanStop stop = 5;
+		RekeyRequest rekey_request = 6;
+		RekeyResponse rekey_response = 7;
 	}
 }
 
@@ -99,4 +101,23 @@ message ScanResponse {
 
 message ScanStop {
 	bool drain = 1; // flush queued host entries before stopping
+}
+
+message RekeyRequest {
+	bytes new_key = 1;
+}
+
+message RekeyResponse {
+	bool success = 1;
+}
+
+message ConfigRequest {
+	optional string wifi_sta_ssid = 1;
+	optional string wifi_sta_pass = 2;
+	optional string comms_host_addr = 3;
+	optional string comms_host_port = 4;
+}
+
+message ConfigResponse {
+	bool success = 1;
 }
