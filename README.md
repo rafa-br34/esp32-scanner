@@ -60,7 +60,7 @@ The ChaCha20-Poly1305 nonce is 24 bytes as follows:
 
 Where:
 
-- `session_salt`: 16 random bytes each side draws for itself on every connection and writes in the clear right after the TCP handshake, before the first frame.
+- `session_salt`: 16-byte random nonce that each peer creates for itself as soon as the TCP handshake finishes.
 - `msg_index`: The frame counter, big-endian, starting at 0 on every connection and incrementing per message sent in that direction.
 - `direction`: 1 for device to host, 2 for host to device.
 - `zero`: Reserved, currently three zero bytes.
