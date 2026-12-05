@@ -50,14 +50,16 @@ TODO
 
 ### Configuration
 
-Wi-Fi credentials are prompted for over the console when they are missing.
-The control channel is optional and lives in the `espscan` NVS namespace; without `comms_host_addr` the firmware runs the hardcoded development scan instead.
+Configurations are prompted for over the serial console when they are missing.
+All configs live in the `espscan` NVS namespace.
 
-| Key                                  | Meaning                                       | Optional |
-|--------------------------------------|-----------------------------------------------|----------|
-| `host_wifi_ssid`, `host_wifi_pass`   | Wi-Fi STA credentials                         | Required |
-| `comms_host_addr`, `comms_host_port` | Control host address and TCP port             | Required |
-| `comms_host_key`                     | 64 hex characters, the 32 byte pre-shared key | Optional |
+| Key                                  | Meaning                                       |
+|--------------------------------------|-----------------------------------------------|
+| `host_wifi_ssid`, `host_wifi_pass`   | Wi-Fi STA credentials                         |
+| `comms_host_addr`, `comms_host_port` | Control host address and TCP port             |
+| `comms_host_key`                     | 64 hex characters, the 32 byte pre-shared key |
+
+Whenever any of the NVS options are edited with a `ConfigRequest` message the old values are saved in `espscan-bak`.
 
 ### Status LED
 
