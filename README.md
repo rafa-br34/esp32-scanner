@@ -14,6 +14,7 @@
   - [Communication protocol](#communication-protocol)
     - [Header format](#header-format)
     - [Mitigating initial nonce reuse](#mitigating-initial-nonce-reuse)
+    - [XChaCha20-Poly1305 Key derivation](#xchacha20-poly1305-key-derivation)
     - [XChaCha20-Poly1305 Nonce](#xchacha20-poly1305-nonce)
     - [XChaCha20-Poly1305 AAD](#xchacha20-poly1305-aad)
     - [Protobuf definitions](#protobuf-definitions)
@@ -108,28 +109,37 @@ Where:
 
 ### Mitigating initial nonce reuse
 
-Since the SoC will most likely initialize the connection using the same key at least a few times we have to ensure that the nonce is never repeated.  
+Since the SoC will most likely initialize the connection using the same key it is critical to ensure that the nonce is never repeated.
+The way this is done is by making each peer exchange a cryptographically secure 16-byte nonce.  
+Right as the TCP handshake finishes the SoC will send it's nonce (`S_I`) and then the server (`S_R`).
+Since XChaCha20-Poly1305 keys are 32 bytes we can utilize BLAKE2s as a KDF to create the session nonce:  
+`session_nonce_prefix = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session]" || S_I || S_R)`
 
+This ensures that the nonce is bound by both peers so even in the case of a replay attack a `session_nonce_prefix` can't be repeated.  
+It is still worth mentioning that a replayed/forged salt can break the session.  
+As soon as this initial 32-byte exchange complete both peers must automatically switch to the encrypted format.  
+
+### XChaCha20-Poly1305 Key derivation
+
+Using the initial nonces we then derive the XChaCha20-Poly1305 symmetric key:  
+`session_key = BLAKE2s(key = PSK, size = 32, data = "esp32-scanner[key]" || S_I || S_R)`
 
 ### XChaCha20-Poly1305 Nonce
 
-The XChaCha20-Poly1305 nonce is 24 bytes as follows:  
-`<u8[16] session_salt><u32 msg_index><u8 direction><u8[3] zero>`
+The XChaCha20-Poly1305 nonce is built as follows:  
+`<u8[16] session_salt><u32 msg_index><u8 msg_dir><u8[3] zero>`
 
 Where:
 
-- `session_salt`: The peer's 16-byte random nonce.
+- `session_nonce_prefix`: The 16-byte random nonce returned by HKDF.
 - `msg_index`: The message index, network-order, starting at 0 on every connection and incrementing per message sent in that direction.
-- `direction`: 1 for device to host, 2 for host to device.
-- `zero`: Reserved, currently all zeros.
+- `msg_dir`: The message direction 1 for SoC to host, 2 for host to SoC.
+- `zero`: Reserved, all zeros.
 
-At the start of the connection the peers exchange a randomly generated `session_salt`, with the initiator (ESP32) sending its 16-byte nonce first, and then the responder.
-
-As soon as that initial 32-byte exchange complete both peers must automatically switch to the encrypted format.  
-This is done to ensure that nonces are not repeated at the start of the connection.  
-It is worth mentioning that a replayed salt can break the session, however this is much safer (but not necessarily easier) to recover from than a repeated nonce.  
-The receiver also only accepts the next value, which is what we got for the replay defense.  
-A frame above 4096 bytes, or one which has failed halfway, drops the connection instead of resynchronising. This is done because frames above 4kb are practically impossible to happen, and since TCP operates in a stream-like fashion, it ends up being easier to just rebuild the sessions.  
+Each peer should also only accept the `msg_index` value, which is the replay defense.  
+A frame above 4096 bytes, or one which has failed halfway, drops the connection instead of resynchronising.
+This is done because frames above 4kb are practically impossible to happen, and since TCP operates in a stream-like fashion, it ends up being easier to just rebuild the session.  
+In the very unlikely case that `msg_index` is about to overflow the connection also gets dropped.  
 
 ### XChaCha20-Poly1305 AAD
 
@@ -163,6 +173,5 @@ The following references were used while building this project:
 - [ProtoBuf guides](https://protobuf.dev/programming-guides/proto3) (Schema based language for protocol definition)
 - [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439), [XChaCha20-Poly1305 draft](https://datatracker.ietf.org/doc/draft-irtf-cfrg-xchacha/) (The AEAD cipher behind the control channel)
 - [RFC 7693](https://www.rfc-editor.org/info/rfc7693) (BLAKE2 hashing algorithms)
-- [RFC 5869](https://www.rfc-editor.org/info/rfc5869) (HKDF)
 - [py-wg](https://github.com/rafa-br34/py-wg) (Quick recap on a few packet types)
 - My older network related projects (Some of the C structs were taken from them)
