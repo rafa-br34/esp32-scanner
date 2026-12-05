@@ -1,6 +1,6 @@
 #include "comms-protocol.h"
 
-#include "crypto-chacha20poly1305.h"
+#include "crypto-xchacha20-poly1305.h"
 #include "ctrl-ipv4range.h"
 #include "ctrl-portrange.h"
 #include "main-scan.h"
@@ -222,7 +222,7 @@ static bool protocol_session_sync(void) {
 // The salt is the sender's own: each side picks the one its frames are nonced
 // with, so replaying a salt to a sender cannot make it repeat a nonce.
 static void protocol_build_nonce(
-	uint8_t nonce[CHACHA20POLY1305_NONCE_SIZE],
+	uint8_t nonce[XCHACHA20_POLY1305_NONCE_SIZE],
 	const uint8_t salt[COMMS_CHANNEL_SESSION_SIZE],
 	uint32_t counter,
 	uint8_t direction
@@ -298,23 +298,23 @@ static bool protocol_tx_envelope(void) {
 
 	const size_t plain_size = ostream.bytes_written;
 	const uint32_t counter = s_tx_counter;
-	uint8_t nonce[CHACHA20POLY1305_NONCE_SIZE];
-	uint8_t tag[CHACHA20POLY1305_TAG_SIZE];
+	uint8_t nonce[XCHACHA20_POLY1305_NONCE_SIZE];
+	uint8_t tag[XCHACHA20_POLY1305_TAG_SIZE];
 
 	protocol_build_nonce(nonce, s_session_local, counter, PROTOCOL_DIR_DEVICE);
 	protocol_put_be32(s_tx_frame, counter);
 
 	// In place: the plaintext already sits where the ciphertext goes, and the
 	// nonce is authenticated as associated data right before it
-	const bool is_encrypted = chacha20poly1305_encrypt(
+	const bool is_encrypted = xchacha20_poly1305_encrypt(
 		s_key_curr,
 		nonce,
 		s_tx_frame,
 		PROTOCOL_INDEX_SIZE,
 		&s_tx_frame[PROTOCOL_INDEX_SIZE],
 		plain_size,
-		&s_tx_frame[PROTOCOL_INDEX_SIZE],
-		tag
+		tag,
+		&s_tx_frame[PROTOCOL_INDEX_SIZE]
 	);
 
 	if (!is_encrypted) {
@@ -684,9 +684,9 @@ static void protocol_handle_envelope(const Envelope* envelope) {
  */
 
 // Decrypts one frame in place. True when the tag verifies.
-static bool protocol_decrypt(const uint8_t key[PROTOCOL_KEY_SIZE], const uint8_t nonce[CHACHA20POLY1305_NONCE_SIZE], uint8_t* frame, size_t cipher_size) {
+static bool protocol_decrypt(const uint8_t key[PROTOCOL_KEY_SIZE], const uint8_t nonce[XCHACHA20_POLY1305_NONCE_SIZE], uint8_t* frame, size_t cipher_size) {
 	// The tag sits past the plaintext, so it survives the in-place decrypt
-	return chacha20poly1305_decrypt(
+	return xchacha20_poly1305_decrypt(
 		key,
 		nonce,
 		frame,
@@ -711,7 +711,7 @@ static void protocol_rx_msg(void* msg_data, size_t msg_size) {
 	uint8_t* frame = msg_data;
 	const size_t cipher_size = msg_size - PROTOCOL_INDEX_SIZE - PROTOCOL_TAG_SIZE;
 	const uint32_t counter = protocol_be32(frame);
-	uint8_t nonce[CHACHA20POLY1305_NONCE_SIZE];
+	uint8_t nonce[XCHACHA20_POLY1305_NONCE_SIZE];
 	bool is_desync = true;
 
 	// A gap, a replay or a bad tag desynchronises an ordered stream for good:

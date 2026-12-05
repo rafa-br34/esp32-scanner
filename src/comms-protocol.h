@@ -17,7 +17,7 @@
  *
  *     <u32 msg_index><u8 ciphertext[]><u8 tag[16]>
  *
- * msg_index is the lower 32 bits of the ChaCha20-Poly1305 nonce in big-endian,
+ * msg_index is the lower 32 bits of the XChaCha20-Poly1305 nonce in big-endian,
  * ciphertext is the encrypted Envelope and msg_index itself is authenticated as
  * associated data. The 24-byte nonce is
  *
