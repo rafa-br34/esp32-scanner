@@ -1,5 +1,7 @@
-#include "crypto-xchacha20-poly1305.h"
+// @todo This merges ChaCha20, HChaCha20, Poly1305, XChaCha20-Poly1305 in a single file. Split it up later.
+
 #include "crypto-common.h"
+#include "crypto-xchacha20-poly1305.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -287,7 +289,7 @@ static void poly1305_finish(poly1305_state_t* state, uint8_t tag[XCHACHA20_POLY1
 }
 
 //
-// AEAD
+// XChaCha20-Poly1305
 //
 
 static void xchacha20_poly1305_setup(
@@ -329,8 +331,8 @@ static void xchacha20_poly1305_mac(
 
 	crypto_wr64le(lengths + 0, (uint64_t)aad_size);
 	crypto_wr64le(lengths + 8, (uint64_t)cipher_size);
-	poly1305_blocks(&state, lengths, sizeof(lengths));
 
+	poly1305_blocks(&state, lengths, sizeof(lengths));
 	poly1305_finish(&state, tag);
 
 	crypto_zero(&state, sizeof(state));

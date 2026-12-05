@@ -53,7 +53,7 @@ static inline __attribute__((always_inline)) uint32_t cookie_ipv4_tcp(
 		src_port,
 		dst_port
 	};
-	return xxhash32_digest(msg_data, sizeof(msg_data), salt);
+	return xxhash32_quick(msg_data, sizeof(msg_data), salt);
 }
 
 /*

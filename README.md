@@ -162,6 +162,7 @@ The following references were used while building this project:
 - [ESP-IDF Programming Guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/index.html) (ESP32 docs)
 - [ProtoBuf guides](https://protobuf.dev/programming-guides/proto3) (Schema based language for protocol definition)
 - [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439), [XChaCha20-Poly1305 draft](https://datatracker.ietf.org/doc/draft-irtf-cfrg-xchacha/) (The AEAD cipher behind the control channel)
-- [RFC 7693](https://www.rfc-editor.org/info/rfc7693) (BLAKE2s hashing algorithm)
+- [RFC 7693](https://www.rfc-editor.org/info/rfc7693) (BLAKE2 hashing algorithms)
+- [RFC 5869](https://www.rfc-editor.org/info/rfc5869) (HKDF)
 - [py-wg](https://github.com/rafa-br34/py-wg) (Quick recap on a few packet types)
 - My older network related projects (Some of the C structs were taken from them)

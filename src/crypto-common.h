@@ -1,5 +1,5 @@
-#ifndef _INC_ESP32_SCANNER_XORSHIFT
-#define _INC_ESP32_SCANNER_XORSHIFT
+#ifndef _INC_ESP32_SCANNER_CRYPTO_COMMON
+#define _INC_ESP32_SCANNER_CRYPTO_COMMON
 
 #include <stddef.h>
 #include <stdint.h>
@@ -33,6 +33,11 @@ static inline void crypto_zero(void* ptr, size_t size) {
 static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotl32(uint32_t x, uint8_t n) { return (x << n) | (x >> (32 - n)); }
 static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotr32(uint32_t x, uint8_t n) { return (x >> n) | (x << (32 - n)); }
 
+
+//
+// Little-endian
+//
+
 //
 // rd32le
 static CRYPTO_ALWAYS_INLINE uint32_t crypto_rd32le(const uint8_t* ptr) {
@@ -60,11 +65,80 @@ static CRYPTO_ALWAYS_INLINE void crypto_wr32le(uint8_t* ptr, uint32_t val) {
 
 
 //
+// rd64le
+static CRYPTO_ALWAYS_INLINE uint64_t crypto_rd64le(const uint8_t* ptr) {
+	return (uint64_t)crypto_rd32le(ptr + 0) | ((uint64_t)crypto_rd32le(ptr + 4) << 32);
+}
+static CRYPTO_ALWAYS_INLINE uint64_t crypto_rd64le_aligned(const uint8_t* ptr) {
+	uint64_t value = *(const crypto_u64_alias*)__builtin_assume_aligned(ptr, 8);
+
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+	value = __builtin_bswap64(value);
+#endif
+	return value;
+}
+static CRYPTO_ALWAYS_INLINE uint64_t crypto_rd64le_optalign(const uint8_t* ptr, const uint_fast8_t aligned) {
+	return aligned ? crypto_rd64le_aligned(ptr) : crypto_rd64le(ptr);
+}
+//
 // wr64le
 static CRYPTO_ALWAYS_INLINE void crypto_wr64le(uint8_t* ptr, uint64_t val) {
 	crypto_wr32le(ptr + 0, (uint32_t)val);
 	crypto_wr32le(ptr + 4, (uint32_t)(val >> 32));
 }
 
+
+//
+// Big-endian
+//
+
+//
+// rd32be
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rd32be(const uint8_t* ptr) {
+	return ((uint32_t)ptr[0] << 24) | ((uint32_t)ptr[1] << 16) | ((uint32_t)ptr[2] << 8) | (uint32_t)ptr[3];
+}
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rd32be_aligned(const uint8_t* ptr) {
+	uint32_t value = *(const crypto_u32_alias*)__builtin_assume_aligned(ptr, 4);
+
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+	value = __builtin_bswap32(value);
+#endif
+	return value;
+}
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rd32be_optalign(const uint8_t* ptr, const uint_fast8_t aligned) {
+	return aligned ? crypto_rd32be_aligned(ptr) : crypto_rd32be(ptr);
+}
+//
+// wr32be
+static CRYPTO_ALWAYS_INLINE void crypto_wr32be(uint8_t* ptr, uint32_t val) {
+	ptr[0] = (uint8_t)(val >> 24);
+	ptr[1] = (uint8_t)(val >> 16);
+	ptr[2] = (uint8_t)(val >> 8);
+	ptr[3] = (uint8_t)val;
+}
+
+
+//
+// rd64be
+static CRYPTO_ALWAYS_INLINE uint64_t crypto_rd64be(const uint8_t* ptr) {
+	return ((uint64_t)crypto_rd32be(ptr + 0) << 32) | (uint64_t)crypto_rd32be(ptr + 4);
+}
+static CRYPTO_ALWAYS_INLINE uint64_t crypto_rd64be_aligned(const uint8_t* ptr) {
+	uint64_t value = *(const crypto_u64_alias*)__builtin_assume_aligned(ptr, 8);
+
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+	value = __builtin_bswap64(value);
+#endif
+	return value;
+}
+static CRYPTO_ALWAYS_INLINE uint64_t crypto_rd64be_optalign(const uint8_t* ptr, const uint_fast8_t aligned) {
+	return aligned ? crypto_rd64be_aligned(ptr) : crypto_rd64be(ptr);
+}
+//
+// wr64be
+static CRYPTO_ALWAYS_INLINE void crypto_wr64be(uint8_t* ptr, uint64_t val) {
+	crypto_wr32be(ptr + 0, (uint32_t)(val >> 32));
+	crypto_wr32be(ptr + 4, (uint32_t)val);
+}
 
 #endif
