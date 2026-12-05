@@ -1,0 +1,70 @@
+#ifndef _INC_ESP32_SCANNER_XORSHIFT
+#define _INC_ESP32_SCANNER_XORSHIFT
+
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(__GNUC__) || defined(__clang__)
+	#define CRYPTO_ALWAYS_INLINE inline __attribute__((always_inline))
+#else
+	#define CRYPTO_ALWAYS_INLINE inline
+#endif
+
+#define CRYPTO_ROTL32(x, n) (((x) << ((n) & 31)) | ((x) >> ((32 - ((n) & 31)) & 31)))
+#define CRYPTO_ROTR32(x, n) (((x) >> ((n) & 31)) | ((x) << ((32 - ((n) & 31)) & 31)))
+#define CRYPTO_ALIGNED(ptr) (((uintptr_t)(ptr) & 3u) == 0u)
+
+
+typedef uint8_t __attribute__((may_alias)) crypto_u8_alias;
+typedef uint16_t __attribute__((may_alias)) crypto_u16_alias;
+typedef uint32_t __attribute__((may_alias)) crypto_u32_alias;
+typedef uint64_t __attribute__((may_alias)) crypto_u64_alias;
+
+
+static inline void crypto_zero(void* ptr, size_t size) {
+	volatile uint8_t* u8_ptr = (volatile uint8_t*)ptr;
+
+	while (size > 0) {
+		*u8_ptr++ = 0;
+		size--;
+	}
+}
+
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotl32(uint32_t x, uint8_t n) { return (x << n) | (x >> (32 - n)); }
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotr32(uint32_t x, uint8_t n) { return (x >> n) | (x << (32 - n)); }
+
+//
+// rd32le
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rd32le(const uint8_t* ptr) {
+	return (uint32_t)ptr[0] | ((uint32_t)ptr[1] << 8) | ((uint32_t)ptr[2] << 16) | ((uint32_t)ptr[3] << 24);
+}
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rd32le_aligned(const uint8_t* ptr) {
+	uint32_t value = *(const crypto_u32_alias*)__builtin_assume_aligned(ptr, 4);
+
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+	value = __builtin_bswap32(value);
+#endif
+	return value;
+}
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rd32le_optalign(const uint8_t* ptr, const uint_fast8_t aligned) {
+	return aligned ? crypto_rd32le_aligned(ptr) : crypto_rd32le(ptr);
+}
+//
+// wr32le
+static CRYPTO_ALWAYS_INLINE void crypto_wr32le(uint8_t* ptr, uint32_t val) {
+	ptr[0] = (uint8_t)val;
+	ptr[1] = (uint8_t)(val >> 8);
+	ptr[2] = (uint8_t)(val >> 16);
+	ptr[3] = (uint8_t)(val >> 24);
+}
+
+
+//
+// wr64le
+static CRYPTO_ALWAYS_INLINE void crypto_wr64le(uint8_t* ptr, uint64_t val) {
+	crypto_wr32le(ptr + 0, (uint32_t)val);
+	crypto_wr32le(ptr + 4, (uint32_t)(val >> 32));
+}
+
+
+#endif

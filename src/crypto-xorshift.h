@@ -5,11 +5,10 @@
 #include <stdint.h>
 
 
-// Tested with Espressif's GCC 14.2 (xtensa-esp32-elf / riscv32-esp-elf,
-// -Og/-Os/-O2): at -Os/-O2 GCC folds the skip loop into the same code as a
-// hand-written `do { v = prng(); } while (v == a || v == b);` (contiguous
-// values collapse into one range check). At -Og it does not, and
-// PRNG_ONLY_VALS copies its value array to the stack.
+// Tested with Espressif's GCC 14.2 (xtensa-esp32-elf / riscv32-esp-elf, -Og/-Os/-O2)
+// at -Os/-O2 GCC folds the skip loop into the same code as a hand-written `do { v = prng(); } while (v == a || v == b);`
+// (contiguous values collapse into one range check).
+// At -Og it does not, and PRNG_ONLY_VALS copies its value array to the stack.
 #define PRNG_SKIP_VAL(var, prng, state, skip) \
 	do { (var) = (prng)((state)); } while ((var) == (skip))
 #define PRNG_SKIP_VALS(type, var, prng, state, ...)                                                    \

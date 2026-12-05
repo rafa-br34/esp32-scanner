@@ -13,7 +13,9 @@
     - [Static LEDs](#static-leds)
   - [Communication protocol](#communication-protocol)
     - [Header format](#header-format)
+    - [Mitigating initial nonce reuse](#mitigating-initial-nonce-reuse)
     - [XChaCha20-Poly1305 Nonce](#xchacha20-poly1305-nonce)
+    - [XChaCha20-Poly1305 AAD](#xchacha20-poly1305-aad)
     - [Protobuf definitions](#protobuf-definitions)
   - [Moving forward](#moving-forward)
   - [References](#references)
@@ -94,14 +96,20 @@ All communication to the SoC excluding initial setup is done via ProtoBuf over a
 
 Every TCP message has the following pattern:
 
-`<u16 msg_size><u32 msg_index><u8[] msg_data><u8[16] msg_aad>`
+`<u16 msg_size><u32 msg_index><u8[10] msg_reserved><u8[16] msg_tag><u8[] msg_data>`
 
 Where:
 
-- `msg_size`: The total message size in network-order, including this `msg_data` preamble and the 16-byte `msg_aad`.
+- `msg_size`: The total message size in network-order, including this entire header. ($32\le\verb|msg_size|\le4096$)
 - `msg_index`: The message index in network-order.
+- `msg_reserved`: Reserved, it's recommended to set it to all zeros.
+- `msg_tag`: The XChaCha20-Poly1305 tag.
 - `msg_data`: The XChaCha20-Poly1305 encrypted protobuf message.
-- `msg_aad`: The XChaCha20-Poly1305 AAD, can be anything, the probe sets its lower 4 bytes to `msg_index`.
+
+### Mitigating initial nonce reuse
+
+Since the SoC will most likely initialize the connection using the same key at least a few times we have to ensure that the nonce is never repeated.  
+
 
 ### XChaCha20-Poly1305 Nonce
 
@@ -115,10 +123,18 @@ Where:
 - `direction`: 1 for device to host, 2 for host to device.
 - `zero`: Reserved, currently all zeros.
 
-At the start of the connection each peer chooses a random `session_salt`, with the ESP32 writing its nonce in the very first TCP send and afterwards the server to the ESP32.This is done to ensure that nonces are not repeated at the start of the connection.  
+At the start of the connection the peers exchange a randomly generated `session_salt`, with the initiator (ESP32) sending its 16-byte nonce first, and then the responder.
+
+As soon as that initial 32-byte exchange complete both peers must automatically switch to the encrypted format.  
+This is done to ensure that nonces are not repeated at the start of the connection.  
 It is worth mentioning that a replayed salt can break the session, however this is much safer (but not necessarily easier) to recover from than a repeated nonce.  
 The receiver also only accepts the next value, which is what we got for the replay defense.  
 A frame above 4096 bytes, or one which has failed halfway, drops the connection instead of resynchronising. This is done because frames above 4kb are practically impossible to happen, and since TCP operates in a stream-like fashion, it ends up being easier to just rebuild the sessions.  
+
+### XChaCha20-Poly1305 AAD
+
+The XChaCha20-Poly1305 AAD is simply the first 16 bytes of the header, so:
+`<u16 msg_size><u32 msg_index><u8[10] msg_reserved>`
 
 ### Protobuf definitions
 
@@ -145,6 +161,7 @@ The following references were used while building this project:
 - [Masscan](https://github.com/robertdavidgraham/masscan) (Much of this implementation was based on it, including BlackRock, cookie encoding, and many more)
 - [ESP-IDF Programming Guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/index.html) (ESP32 docs)
 - [ProtoBuf guides](https://protobuf.dev/programming-guides/proto3) (Schema based language for protocol definition)
-- [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439), [XChaCha20-Poly1305 draft](https://datatracker.ietf.org/doc/draft-irtf-cfrg-xchacha/) (The AEAD behind the control channel)
+- [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439), [XChaCha20-Poly1305 draft](https://datatracker.ietf.org/doc/draft-irtf-cfrg-xchacha/) (The AEAD cipher behind the control channel)
+- [RFC 7693](https://www.rfc-editor.org/info/rfc7693) (BLAKE2s hashing algorithm)
 - [py-wg](https://github.com/rafa-br34/py-wg) (Quick recap on a few packet types)
 - My older network related projects (Some of the C structs were taken from them)

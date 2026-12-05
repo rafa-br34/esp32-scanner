@@ -1,4 +1,5 @@
 #include "crypto-xchacha20-poly1305.h"
+#include "crypto-common.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -11,56 +12,20 @@
 // RFC 8439 caps a message at (2^32 - 1) blocks of 64 bytes
 #define CHACHA20_MAX_MESSAGE_SIZE ((uint64_t)0xFFFFFFFFU * CHACHA20_BLOCK_SIZE)
 
-#if defined(__GNUC__) || defined(__clang__)
-	#define CHACHA20_INLINE static inline __attribute__((always_inline))
-#else
-	#define CHACHA20_INLINE static inline
-#endif
-
-
-CHACHA20_INLINE uint32_t load32le(const uint8_t* data) {
-	return (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
-}
-
-CHACHA20_INLINE void store32le(uint8_t* data, uint32_t value) {
-	data[0] = (uint8_t)value;
-	data[1] = (uint8_t)(value >> 8);
-	data[2] = (uint8_t)(value >> 16);
-	data[3] = (uint8_t)(value >> 24);
-}
-
-CHACHA20_INLINE void store64le(uint8_t* data, uint64_t value) {
-	store32le(data + 0, (uint32_t)value);
-	store32le(data + 4, (uint32_t)(value >> 32));
-}
-
-static void wipe(void* data, size_t size) {
-	volatile uint8_t* bytes = (volatile uint8_t*)data;
-
-	while (size > 0) {
-		*bytes++ = 0;
-		size--;
-	}
-}
-
 
 //
 // ChaCha20
 //
 
-CHACHA20_INLINE uint32_t rotl32(uint32_t value, unsigned int shift) {
-	return (value << shift) | (value >> (32 - shift));
-}
-
-CHACHA20_INLINE void chacha20_quarter_round(uint32_t x[16], size_t a, size_t b, size_t c, size_t d) {
+CRYPTO_ALWAYS_INLINE void chacha20_quarter_round(uint32_t x[16], size_t a, size_t b, size_t c, size_t d) {
 	x[a] += x[b];
-	x[d] = rotl32(x[d] ^ x[a], 16);
+	x[d] = crypto_rotl32(x[d] ^ x[a], 16);
 	x[c] += x[d];
-	x[b] = rotl32(x[b] ^ x[c], 12);
+	x[b] = crypto_rotl32(x[b] ^ x[c], 12);
 	x[a] += x[b];
-	x[d] = rotl32(x[d] ^ x[a], 8);
+	x[d] = crypto_rotl32(x[d] ^ x[a], 8);
 	x[c] += x[d];
-	x[b] = rotl32(x[b] ^ x[c], 7);
+	x[b] = crypto_rotl32(x[b] ^ x[c], 7);
 }
 
 static void chacha20_rounds(uint32_t x[16]) {
@@ -84,7 +49,7 @@ static void chacha20_init(uint32_t state[16], const uint8_t key[XCHACHA20_POLY13
 		state[i] = constants[i];
 
 	for (size_t i = 0; i < 8; i++)
-		state[4 + i] = load32le(key + 4 * i);
+		state[4 + i] = crypto_rd32le(key + 4 * i);
 }
 
 // Four zero bytes, then the last 8 nonce bytes, make the RFC 8439 nonce
@@ -93,8 +58,8 @@ static void chacha20_init_ietf(uint32_t state[16], const uint8_t key[XCHACHA20_P
 
 	state[12] = 0;
 	state[13] = 0;
-	state[14] = load32le(nonce + 16);
-	state[15] = load32le(nonce + 20);
+	state[14] = crypto_rd32le(nonce + 16);
+	state[15] = crypto_rd32le(nonce + 20);
 }
 
 // Writes one 64-byte keystream block without touching the counter
@@ -107,7 +72,7 @@ static void chacha20_block(uint8_t keystream[CHACHA20_BLOCK_SIZE], const uint32_
 	chacha20_rounds(x);
 
 	for (size_t i = 0; i < 16; i++)
-		store32le(keystream + 4 * i, x[i] + state[i]);
+		crypto_wr32le(keystream + 4 * i, x[i] + state[i]);
 }
 
 // XORs size bytes with the keystream from the block counter in state[12] and advances it. Out and in can be the same buffer
@@ -144,16 +109,16 @@ static void hchacha20(
 	chacha20_init(x, key);
 
 	for (size_t i = 0; i < 4; i++)
-		x[12 + i] = load32le(nonce + 4 * i);
+		x[12 + i] = crypto_rd32le(nonce + 4 * i);
 
 	chacha20_rounds(x);
 
 	for (size_t i = 0; i < 4; i++) {
-		store32le(subkey + 4 * i, x[i]);
-		store32le(subkey + 16 + 4 * i, x[12 + i]);
+		crypto_wr32le(subkey + 4 * i, x[i]);
+		crypto_wr32le(subkey + 16 + 4 * i, x[12 + i]);
 	}
 
-	wipe(x, sizeof(x));
+	crypto_zero(x, sizeof(x));
 }
 
 
@@ -170,16 +135,16 @@ typedef struct {
 static void poly1305_init(poly1305_state_t* state, const uint8_t key[POLY1305_KEY_SIZE]) {
 	// r is clamped: the top four bits of every word and the low two bits of
 	// the last one are cleared
-	state->r[0] = load32le(key + 0) & 0x3FFFFFFU;
-	state->r[1] = (load32le(key + 3) >> 2) & 0x3FFFF03U;
-	state->r[2] = (load32le(key + 6) >> 4) & 0x3FFC0FFU;
-	state->r[3] = (load32le(key + 9) >> 6) & 0x3F03FFFU;
-	state->r[4] = (load32le(key + 12) >> 8) & 0x00FFFFFU;
+	state->r[0] = crypto_rd32le(key + 0) & 0x3FFFFFFU;
+	state->r[1] = (crypto_rd32le(key + 3) >> 2) & 0x3FFFF03U;
+	state->r[2] = (crypto_rd32le(key + 6) >> 4) & 0x3FFC0FFU;
+	state->r[3] = (crypto_rd32le(key + 9) >> 6) & 0x3F03FFFU;
+	state->r[4] = (crypto_rd32le(key + 12) >> 8) & 0x00FFFFFU;
 
-	state->pad[0] = load32le(key + 16);
-	state->pad[1] = load32le(key + 20);
-	state->pad[2] = load32le(key + 24);
-	state->pad[3] = load32le(key + 28);
+	state->pad[0] = crypto_rd32le(key + 16);
+	state->pad[1] = crypto_rd32le(key + 20);
+	state->pad[2] = crypto_rd32le(key + 24);
+	state->pad[3] = crypto_rd32le(key + 28);
 
 	for (size_t i = 0; i < 5; i++)
 		state->h[i] = 0;
@@ -209,11 +174,11 @@ static void poly1305_blocks(poly1305_state_t* state, const uint8_t* data, size_t
 		uint64_t d3;
 		uint64_t d4;
 
-		h0 += load32le(data + 0) & 0x3FFFFFFU;
-		h1 += (load32le(data + 3) >> 2) & 0x3FFFFFFU;
-		h2 += (load32le(data + 6) >> 4) & 0x3FFFFFFU;
-		h3 += (load32le(data + 9) >> 6) & 0x3FFFFFFU;
-		h4 += (load32le(data + 12) >> 8) | hibit;
+		h0 += crypto_rd32le(data + 0) & 0x3FFFFFFU;
+		h1 += (crypto_rd32le(data + 3) >> 2) & 0x3FFFFFFU;
+		h2 += (crypto_rd32le(data + 6) >> 4) & 0x3FFFFFFU;
+		h3 += (crypto_rd32le(data + 9) >> 6) & 0x3FFFFFFU;
+		h4 += (crypto_rd32le(data + 12) >> 8) | hibit;
 
 		d0 = (uint64_t)h0 * r0 + (uint64_t)h1 * s4 + (uint64_t)h2 * s3 + (uint64_t)h3 * s2 + (uint64_t)h4 * s1;
 		d1 = (uint64_t)h0 * r1 + (uint64_t)h1 * r0 + (uint64_t)h2 * s4 + (uint64_t)h3 * s3 + (uint64_t)h4 * s2;
@@ -315,10 +280,10 @@ static void poly1305_finish(poly1305_state_t* state, uint8_t tag[XCHACHA20_POLY1
 	uint64_t f2 = (uint64_t)h2 + state->pad[2] + (f1 >> 32);
 	uint64_t f3 = (uint64_t)h3 + state->pad[3] + (f2 >> 32);
 
-	store32le(tag + 0, (uint32_t)f0);
-	store32le(tag + 4, (uint32_t)f1);
-	store32le(tag + 8, (uint32_t)f2);
-	store32le(tag + 12, (uint32_t)f3);
+	crypto_wr32le(tag + 0, (uint32_t)f0);
+	crypto_wr32le(tag + 4, (uint32_t)f1);
+	crypto_wr32le(tag + 8, (uint32_t)f2);
+	crypto_wr32le(tag + 12, (uint32_t)f3);
 }
 
 //
@@ -343,8 +308,8 @@ static void xchacha20_poly1305_setup(
 
 	state[12] = 1;
 
-	wipe(subkey, sizeof(subkey));
-	wipe(block, sizeof(block));
+	crypto_zero(subkey, sizeof(subkey));
+	crypto_zero(block, sizeof(block));
 }
 
 static void xchacha20_poly1305_mac(
@@ -362,13 +327,13 @@ static void xchacha20_poly1305_mac(
 	poly1305_update(&state, aad, aad_size);
 	poly1305_update(&state, cipher, cipher_size);
 
-	store64le(lengths + 0, (uint64_t)aad_size);
-	store64le(lengths + 8, (uint64_t)cipher_size);
+	crypto_wr64le(lengths + 0, (uint64_t)aad_size);
+	crypto_wr64le(lengths + 8, (uint64_t)cipher_size);
 	poly1305_blocks(&state, lengths, sizeof(lengths));
 
 	poly1305_finish(&state, tag);
 
-	wipe(&state, sizeof(state));
+	crypto_zero(&state, sizeof(state));
 }
 
 static bool xchacha20_poly1305_tag_equal(
@@ -432,8 +397,8 @@ bool xchacha20_poly1305_encrypt(
 	chacha20_xor((uint8_t*)cipher_out, (const uint8_t*)plaintext_data, plaintext_size, state);
 	xchacha20_poly1305_mac(tag, one_time_key, aad, aad_size, cipher_out, plaintext_size);
 
-	wipe(one_time_key, sizeof(one_time_key));
-	wipe(state, sizeof(state));
+	crypto_zero(one_time_key, sizeof(one_time_key));
+	crypto_zero(state, sizeof(state));
 
 	return true;
 }
@@ -465,9 +430,9 @@ bool xchacha20_poly1305_decrypt(
 	if (is_valid)
 		chacha20_xor((uint8_t*)plaintext_out, (const uint8_t*)cipher, cipher_size, state);
 
-	wipe(one_time_key, sizeof(one_time_key));
-	wipe(expected_tag, sizeof(expected_tag));
-	wipe(state, sizeof(state));
+	crypto_zero(one_time_key, sizeof(one_time_key));
+	crypto_zero(expected_tag, sizeof(expected_tag));
+	crypto_zero(state, sizeof(state));
 
 	return is_valid;
 }
