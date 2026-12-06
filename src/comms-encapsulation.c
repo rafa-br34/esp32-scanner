@@ -77,7 +77,9 @@ static void encap_gen_nonce(const uint8_t session_nonce[16], uint32_t msg_index,
 	// NOLINTEND(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 }
 
-static CRYPTO_ALWAYS_INLINE void encap_nonce_copy(void* dst, const void* src) { memcpy(dst, src, ENCAP_NONCE_SIZE); } // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+static CRYPTO_ALWAYS_INLINE void encap_nonce_copy(void* dst, const void* src) {
+	memcpy(dst, src, ENCAP_NONCE_SIZE); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+}
 
 
 void encap_alloc(encap_msg_buf_t* buf, size_t size) {
@@ -116,6 +118,9 @@ bool encap_establish(encap_session_t* state) {
 
 
 bool encap_message_encapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg) {
+	if (!state->established || msg_data == NULL || msg_size == 0 || out_msg == NULL)
+		return false;
+
 	uint8_t cipher_nonce[XCHACHA20_POLY1305_NONCE_SIZE];
 	uint32_t msg_index = htonl(state->src_msg_count++);
 
@@ -123,13 +128,13 @@ bool encap_message_encapsulate(encap_session_t* state, const void* msg_data, siz
 
 	encap_msg_hdr_t header;
 
-	header.msg_size = msg_size + sizeof(header);
+	header.msg_size = htons(msg_size + sizeof(header));
 	header.msg_index = msg_index;
 	crypto_fastzero_sizeof(header.msg_reserved);
 
-	encap_alloc(out_msg, header.msg_size);
+	encap_alloc(out_msg, msg_size + sizeof(header));
 
-	xchacha20_poly1305_encrypt(
+	bool result = xchacha20_poly1305_encrypt(
 		state->session_key,
 		cipher_nonce,
 		&header,
@@ -140,9 +145,57 @@ bool encap_message_encapsulate(encap_session_t* state, const void* msg_data, siz
 		out_msg->msg_data + sizeof(header)
 	);
 
+	if (!result) {
+		encap_free(out_msg);
+		return false;
+	}
+
+
 	// NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 	memcpy(out_msg->msg_data, &header, sizeof(header));
 
 	return true;
 }
-bool encap_message_decapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg);
+bool encap_message_decapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg) {
+	if (!state->established)
+		return false;
+
+	if (msg_data == NULL || msg_size < ENCAP_FRAME_HDR_SIZE || out_msg == NULL || msg_size > ENCAP_FRAME_MAX_SIZE)
+		return false;
+
+	encap_msg_hdr_t* header = (encap_msg_hdr_t*)msg_data;
+
+	uint32_t hdr_msg_size = ntohs(header->msg_size);
+	uint32_t hdr_msg_index = ntohl(header->msg_index);
+
+	if (hdr_msg_size != msg_size)
+		return false;
+
+	if (hdr_msg_index <= state->dst_msg_count)
+		return false;
+
+	state->dst_msg_count = hdr_msg_index;
+
+	uint8_t cipher_nonce[XCHACHA20_POLY1305_NONCE_SIZE];
+	encap_gen_nonce(state->session_nonce, hdr_msg_index, ENCAP_DIR_DST_TO_SRC, cipher_nonce);
+
+	encap_alloc(out_msg, msg_size);
+
+	bool result = xchacha20_poly1305_decrypt(
+		state->preshared_key,
+		cipher_nonce,
+		header,
+		16,
+		header + 1,
+		msg_size - sizeof(encap_msg_hdr_t),
+		header->msg_tag,
+		out_msg->msg_data
+	);
+
+	if (!result) {
+		encap_free(out_msg);
+		return false;
+	}
+
+	return true;
+}
