@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #if defined(__GNUC__) || defined(__clang__)
 	#define CRYPTO_ALWAYS_INLINE inline __attribute__((always_inline))
@@ -29,6 +30,10 @@ static inline void crypto_zero(void* ptr, size_t size) {
 		size--;
 	}
 }
+
+static CRYPTO_ALWAYS_INLINE void crypto_fastzero(void* ptr, size_t size) { memset(ptr, 0, size); } // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+
+#define crypto_fastzero_sizeof(value) crypto_fastzero((value), sizeof((value)))
 
 static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotl32(uint32_t x, uint8_t n) { return (x << n) | (x >> (32 - n)); }
 static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotr32(uint32_t x, uint8_t n) { return (x >> n) | (x << (32 - n)); }

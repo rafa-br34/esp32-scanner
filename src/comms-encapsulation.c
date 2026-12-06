@@ -1,0 +1,148 @@
+#include <string.h>
+#include <arpa/inet.h>
+
+#include <esp_random.h>
+
+#include "comms-encapsulation.h"
+
+
+static const uint8_t KDF_SESSION_NONCE_MARKER[28] = "esp32-scanner[session-nonce]";
+static const uint8_t KDF_SESSION_KEY_MARKER[26] = "esp32-scanner[session-key]";
+
+
+static bool encap_kdf(
+	size_t hash_size,
+	const uint8_t preshared_key[ENCAP_KEY_SIZE],
+	const uint8_t* marker_data,
+	size_t marker_size,
+	const uint8_t nonce_initiator[ENCAP_NONCE_SIZE],
+	const uint8_t nonce_responder[ENCAP_NONCE_SIZE],
+	void* derived
+) {
+	blake2s_ctx_t hash_ctx;
+
+	if (!blake2s_init(&hash_ctx, hash_size, preshared_key, ENCAP_KEY_SIZE))
+		return false;
+
+	blake2s_process(&hash_ctx, marker_data, marker_size);
+	blake2s_process(&hash_ctx, nonce_initiator, ENCAP_NONCE_SIZE);
+	blake2s_process(&hash_ctx, nonce_responder, ENCAP_NONCE_SIZE);
+
+	blake2s_finalize(&hash_ctx, derived);
+
+	return true;
+}
+
+static bool encap_derive(encap_session_t* state) {
+	bool result;
+
+	// session_nonce = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-nonce]" || S_I || S_R)
+	result = encap_kdf(
+		16,
+		state->preshared_key,
+		KDF_SESSION_NONCE_MARKER,
+		sizeof(KDF_SESSION_NONCE_MARKER),
+		state->src_nonce,
+		state->dst_nonce,
+		state->session_nonce
+	);
+	if (!result)
+		return false;
+
+	// session_key = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-key]" || S_I || S_R)
+	result = encap_kdf(
+		32,
+		state->preshared_key,
+		KDF_SESSION_KEY_MARKER,
+		sizeof(KDF_SESSION_KEY_MARKER),
+		state->src_nonce,
+		state->dst_nonce,
+		state->session_key
+	);
+	if (!result)
+		return false;
+
+	return true;
+}
+
+static void encap_gen_nonce(const uint8_t session_nonce[16], uint32_t msg_index, uint8_t msg_dir, uint8_t nonce_out[24]) {
+	// NOLINTBEGIN(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+
+	// `<u8[16] session_salt><u32 msg_index><u8 msg_dir><u8[3] zero>`
+	memcpy(nonce_out, session_nonce, 16);  // session_salt
+	memcpy(nonce_out + 16, &msg_index, 4); // msg_index
+	nonce_out[20] = msg_dir;               // msg_dir
+	memset(nonce_out + 21, 0, 3);          // zero
+
+	// NOLINTEND(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+}
+
+static CRYPTO_ALWAYS_INLINE void encap_nonce_copy(void* dst, const void* src) { memcpy(dst, src, ENCAP_NONCE_SIZE); } // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+
+
+void encap_alloc(encap_msg_buf_t* buf, size_t size) {
+	buf->msg_size = size;
+	buf->msg_data = malloc(size);
+}
+void encap_free(encap_msg_buf_t* buf) {
+	buf->msg_size = 0;
+	free(buf->msg_data);
+}
+
+
+void encap_init(encap_session_t* state) {
+	state->src_msg_count = 0;
+	state->dst_msg_count = 0;
+
+	crypto_fastzero_sizeof(state->src_nonce);
+	crypto_fastzero_sizeof(state->dst_nonce);
+
+	crypto_fastzero_sizeof(state->session_key);
+	crypto_fastzero_sizeof(state->session_nonce);
+}
+
+void encap_get_src_nonce(encap_session_t* state, uint8_t nonce[ENCAP_NONCE_SIZE]) {
+	esp_fill_random(state->src_nonce, ENCAP_NONCE_SIZE);
+	encap_nonce_copy(nonce, state->src_nonce);
+}
+
+void encap_set_dst_nonce(encap_session_t* state, const uint8_t nonce[ENCAP_NONCE_SIZE]) {
+	encap_nonce_copy(state->dst_nonce, nonce);
+}
+
+bool encap_establish(encap_session_t* state) {
+	return state->established = encap_derive(state);
+};
+
+
+bool encap_message_encapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg) {
+	uint8_t cipher_nonce[XCHACHA20_POLY1305_NONCE_SIZE];
+	uint32_t msg_index = htonl(state->src_msg_count++);
+
+	encap_gen_nonce(state->session_nonce, msg_index, ENCAP_DIR_SRC_TO_DST, cipher_nonce);
+
+	encap_msg_hdr_t header;
+
+	header.msg_size = msg_size + sizeof(header);
+	header.msg_index = msg_index;
+	crypto_fastzero_sizeof(header.msg_reserved);
+
+	encap_alloc(out_msg, header.msg_size);
+
+	xchacha20_poly1305_encrypt(
+		state->session_key,
+		cipher_nonce,
+		&header,
+		16,
+		msg_data,
+		msg_size,
+		header.msg_tag,
+		out_msg->msg_data + sizeof(header)
+	);
+
+	// NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+	memcpy(out_msg->msg_data, &header, sizeof(header));
+
+	return true;
+}
+bool encap_message_decapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg);

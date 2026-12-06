@@ -7,10 +7,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "crypto-common.h"
 #include "crypto-xchacha20-poly1305.h"
+#include "crypto-blake2s.h"
 #include "stack-ip.h"
 
-#define ENCAP_SESSION_SALT_SIZE 16
+#define ENCAP_KEY_SIZE       XCHACHA20_POLY1305_KEY_SIZE
+#define ENCAP_NONCE_SIZE     16
+#define ENCAP_FRAME_MAX_SIZE 4096
+#define ENCAP_FRAME_HDR_SIZE 32
+#define ENCAP_MSG_MAX_SIZE   (ENCAP_FRAME_MAX_SIZE - ENCAP_FRAME_HDR_SIZE)
+
 
 typedef struct __attribute__((packed)) {
 	uint16_t msg_size;
@@ -19,15 +26,39 @@ typedef struct __attribute__((packed)) {
 	uint8_t msg_tag[XCHACHA20_POLY1305_TAG_SIZE];
 } encap_msg_hdr_t;
 
+typedef enum {
+	ENCAP_DIR_SRC_TO_DST = 1,
+	ENCAP_DIR_DST_TO_SRC = 2
+} encap_msg_dir_t;
+
 typedef struct {
-	uint8_t tx_session_nonce[ENCAP_SESSION_SALT_SIZE];
-	uint32_t tx_msg_count;
+	bool established;
 
-	uint8_t rx_session_nonce[ENCAP_SESSION_SALT_SIZE];
-	uint32_t rx_msg_count;
+	uint8_t dst_nonce[ENCAP_NONCE_SIZE];
+	uint32_t dst_msg_count;
+	uint8_t src_nonce[ENCAP_NONCE_SIZE];
+	uint32_t src_msg_count;
 
-	uint8_t session_key_curr[XCHACHA20_POLY1305_KEY_SIZE];
-} encap_state_t;
+	uint8_t preshared_key[ENCAP_KEY_SIZE];
+	uint8_t session_key[ENCAP_KEY_SIZE];
+	uint8_t session_nonce[ENCAP_NONCE_SIZE];
+} encap_session_t;
 
+typedef struct {
+	void* msg_data;
+	size_t msg_size;
+} encap_msg_buf_t;
+
+void encap_init(encap_session_t* state);
+
+void encap_get_src_nonce(encap_session_t* state, uint8_t nonce[ENCAP_NONCE_SIZE]);
+void encap_set_dst_nonce(encap_session_t* state, const uint8_t nonce[ENCAP_NONCE_SIZE]);
+bool encap_establish(encap_session_t* state);
+
+bool encap_message_encapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg);
+bool encap_message_decapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg);
+
+void encap_alloc(encap_msg_buf_t* buf, size_t size);
+void encap_free(encap_msg_buf_t* buf);
 
 #endif

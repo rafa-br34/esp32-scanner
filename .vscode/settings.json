@@ -8,6 +8,11 @@
 		"LOGI",
 		"Masscan",
 		"netif",
+		"NOLINT",
+		"NOLINTBEGIN",
+		"NOLINTEND",
+		"NOLINTNEXTLINE",
+		"xchacha",
 		"xorshift"
 	]
 }

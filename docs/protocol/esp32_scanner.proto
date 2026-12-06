@@ -1,15 +1,29 @@
 syntax = "proto3";
 
 message Envelope {
-	uint32 protocol_version = 1;
+	uint32 protocol_version = 1; // Protocol version, should be set to 1
 	uint32 request_id = 2; // echoed by the response; 0 = unsolicited
 	oneof payload {
-		ScanRequest request = 3;
-		ScanResponse response = 4;
-		ScanStop stop = 5;
+		ScanRequest scan_request = 3;
+		ScanResponse scan_response = 4;
+		ScanCancel scan_stop = 5;
 		ConfigRequest config_request = 6;
 		ConfigResponse config_response = 7;
-	}
+		ErrorType error_response = 8;
+	};
+}
+
+enum ErrorType {
+	ERROR_NONE = 0;
+	ERROR_INVALID_VERSION = 1;
+	ERROR_OUT_OF_MEMORY = 2;
+
+	ERROR_SCAN_UNSUPPORTED_ROUTE = 20;
+	ERROR_SCAN_UNSUPPORTED_PROTO = 21;
+	ERROR_SCAN_INVALID_REQUEST = 22;
+	ERROR_SCAN_TOO_MANY_RANGES = 23;
+	ERROR_SCAN_BUSY = 24;
+	ERROR_SCAN_INTERNAL = 25;
 }
 
 enum ScanRouteType {
@@ -66,17 +80,6 @@ enum ScanPhase {
 	SCAN_PHASE_DONE = 4;
 }
 
-enum ScanError {
-	SCAN_ERROR_NONE = 0;
-	SCAN_ERROR_UNSUPPORTED_ROUTE = 1;
-	SCAN_ERROR_UNSUPPORTED_PROTO = 2;
-	SCAN_ERROR_INVALID_REQUEST = 3;
-	SCAN_ERROR_TOO_MANY_RANGES = 4;
-	SCAN_ERROR_BUSY = 5;
-	SCAN_ERROR_OUT_OF_MEMORY = 6;
-	SCAN_ERROR_INTERNAL = 7;
-}
-
 message ScanResponse {
 	ScanRouteType scan_route_type = 1;
 	ScanProtoType scan_proto_type = 2;
@@ -95,11 +98,10 @@ message ScanResponse {
 	repeated HostEntry host_entries = 11;
 
 	ScanPhase phase = 12;
-	ScanError error = 13;
-	bool final_batch = 14; // last response of this scan
+	bool final_batch = 13; // last response of this scan
 }
 
-message ScanStop {
+message ScanCancel {
 	bool drain = 1; // flush queued host entries before stopping
 }
 

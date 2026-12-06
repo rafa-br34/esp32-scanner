@@ -18,12 +18,18 @@
     - [XChaCha20-Poly1305 Nonce](#xchacha20-poly1305-nonce)
     - [XChaCha20-Poly1305 AAD](#xchacha20-poly1305-aad)
     - [Protobuf definitions](#protobuf-definitions)
+      - [Envelope](#envelope)
+      - [ScanRequest](#scanrequest)
+      - [ScanResponse](#scanresponse)
+      - [ScanCancel](#scancancel)
+      - [ConfigRequest](#configrequest)
+      - [ConfigResponse](#configresponse)
   - [Moving forward](#moving-forward)
   - [References](#references)
 
 ## Overview
 
-This project utilizes the ESP32 MCU to perform internet wide SYN scans. Being able to achieve <PLACEHOLDER> packets per second on the ESP32C6 without directly touching SoC MMIO registers or an external Ethernet board.
+This project utilizes the ESP32 MCU to perform internet wide SYN scans. Being able to achieve <PLACEHOLDER> packets per second on the ESP32C6 without directly touching SoC MMIO registers or utilizing an external Ethernet board.
 
 ## Motivation
 
@@ -91,7 +97,7 @@ The following list defines the meaning for LED behavior:
 
 ## Communication protocol
 
-All communication to the SoC excluding initial setup is done via ProtoBuf over a symmetrically encrypted TCP channel.
+All communication to the SoC excluding initial setup is done via Protobuf over a symmetrically encrypted TCP channel.
 
 ### Header format
 
@@ -114,9 +120,9 @@ The way this is done is by making each peer exchange a 16-byte nonce.
 When the TCP handshake finishes the SoC will send it's nonce (`S_I`) and then the server (`S_R`).  
 This nonce must be sampled from a CSPRNG as the uniqueness of `S_I || S_R` is critical.  
 Since XChaCha20-Poly1305 keys are 32 bytes we can utilize BLAKE2s alongside the preshared key (`PSK`, `comms_host_key` in the NVS) as a KDF to create the session nonce:  
-`session_nonce_prefix = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-nonce]" || S_I || S_R)`
+`session_nonce = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-nonce]" || S_I || S_R)`
 
-This ensures that the nonce is bound by both peers so even in the case of a replay attack a `session_nonce_prefix` can't be repeated.  
+This ensures that the nonce is bound by both peers so even in the case of a replay attack a `session_nonce` can't be repeated.  
 It is still worth mentioning that a replayed/forged salt can break the session.  
 As soon as this initial 32-byte exchange complete both peers must automatically switch to the encrypted format.  
 
@@ -132,7 +138,7 @@ The XChaCha20-Poly1305 nonce is built as follows:
 
 Where:
 
-- `session_nonce_prefix`: The 16-byte random nonce previously derived.
+- `session_nonce`: The 16-byte nonce previously derived.
 - `msg_index`: The message index, network-order, starting at 0 on every connection and incrementing per message sent in that direction.
 - `msg_dir`: The message direction 1 for SoC to host, 2 for host to SoC.
 - `zero`: Reserved, all zeros.
@@ -150,6 +156,31 @@ The XChaCha20-Poly1305 AAD is simply the first 16 bytes of the header, so:
 ### Protobuf definitions
 
 The protobuf schema can be found in [docs/protocol/esp32_scanner.proto](docs/protocol/esp32_scanner.proto), the bounds that keep it statically allocated in [docs/protocol/esp32_scanner.options](docs/protocol/esp32_scanner.options), and the design notes in [docs/comms-audit.md](docs/comms-audit.md).
+
+#### Envelope
+
+Every message is contained within an `Envelope`, the `Envelope` is mostly just to track request IDs and the object version.  
+It's very important to set both the `protocol_version` correctly, otherwise the SoC will ditch envelopes with incorrect versions.
+
+#### ScanRequest
+
+Request a scan to be started.
+
+#### ScanResponse
+
+Status update about a ongoing scan.
+
+#### ScanCancel
+
+Cancel a ongoing scan.
+
+#### ConfigRequest
+
+Change NVS configs. Use very carefully as to not lock yourself out or expose the pre-shared key.
+
+#### ConfigResponse
+
+Reports the result of a ConfigRequest.
 
 ## Moving forward
 

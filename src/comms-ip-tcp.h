@@ -16,17 +16,39 @@
 
 #include "stack-ip.h"
 
+// A frame is one complete message and carries its own size in its first two bytes: <u16 msg_size><u8 msg_data[]>
+// The size is network-order and counts the field itself, so the receive callback gets the whole frame back and can
+// hand it straight to the encapsulation layer.
+#define IP_TCP_FRAME_SIZE_FIELD 2
+#define IP_TCP_MSG_MAX          UINT16_MAX
+#define IP_TCP_MSG_MIN          (IP_TCP_FRAME_SIZE_FIELD + 1)
+
+// Longest the receive path sleeps between socket state checks, so it also bounds how long close/drop take to land.
+#define IP_TCP_POLL_DEFAULT_MS 100
+
 typedef void (*ip_tcp_msg_rx_cb_t)(const void* msg_data, size_t msg_size);
 
+/*
+ * One client TCP link.
+ *
+ * The caller owns the whole struct and the receive buffer: zero it, ip_tcp_init(), point recv_buffer_data at a
+ * buffer of recv_buffer_size bytes, then ip_tcp_open(). The transport task keeps rebuilding the link until
+ * ip_tcp_close(), so losing the host only delays the next session instead of ending it. The fields above the
+ * transport ones are caller tuned, anything below belongs to the transport and must not be touched while it runs.
+ */
 typedef struct {
 	uint32_t poll_time_ms;
-	uint8_t* recv_buffer_data;
-	uint8_t* recv_buffer_size;
+	uint8_t* recv_buffer_data; // One complete frame, size field included
+	size_t recv_buffer_size;
+	ip_tcp_msg_rx_cb_t message_rx_cb;
+
 	int address_family;
-	bool conn_enable;
 	int sock_handle;
 	SemaphoreHandle_t sock_lock;
-	ip_tcp_msg_rx_cb_t message_rx_cb;
+	EventGroupHandle_t conn_events;
+	TaskHandle_t conn_task;
+	volatile bool conn_enable;
+	volatile bool drop_requested;
 
 	union {
 		struct sockaddr_in v4;
@@ -38,14 +60,23 @@ typedef struct {
 void ip_tcp_init(conn_state_t* state);
 void ip_tcp_deinit(conn_state_t* state);
 
-bool ip_tcp_open(conn_state_t* state, int af_inet, const char* host_addr, uint16_t host_port);
+// Parses the address and starts the connection task, which reconnects until ip_tcp_close().
+// Returns false on a bad address, a missing receive buffer or a transport that is not initialised.
+bool ip_tcp_open(conn_state_t* state, int address_family, const char* host_addr, uint16_t host_port);
 void ip_tcp_close(conn_state_t* state);
 void ip_tcp_drop(conn_state_t* state); // Drops to rebuild the link later on
 
 bool ip_tcp_is_open(conn_state_t* state);
 bool ip_tcp_wait_open(conn_state_t* state, TickType_t ticks);
 
+// The callback runs in the transport task, never with the socket lock held, and the message buffer is only valid
+// for the duration of the call. The whole frame is delivered, size field included, and a frame that does not fit
+// recv_buffer_size tears the link down instead of being split. NULL disables delivery.
 void ip_tcp_msg_rx_cb(conn_state_t* state, ip_tcp_msg_rx_cb_t message_rx_cb);
+
+// Sends one complete frame, taking its size from the frame's own size field. False when the link is down, the
+// frame is malformed or the write did not finish; a half written frame drops the link so the next session starts
+// from a clean stream.
 bool ip_tcp_msg_tx(conn_state_t* state, const void* msg_data, size_t msg_size);
 
 #endif
