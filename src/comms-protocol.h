@@ -4,37 +4,11 @@
 #include "common.h"
 #include "comms-channel.h"
 
-#include "esp32_scanner.pb.h"
-
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-/*
- * Control protocol: protobuf envelopes over the control channel.
- *
- * The channel already delimits a frame, so one message is
- *
- *     <u32 msg_index><u8 ciphertext[]><u8 tag[16]>
- *
- * msg_index is the lower 32 bits of the XChaCha20-Poly1305 nonce in big-endian,
- * ciphertext is the encrypted Envelope and msg_index itself is authenticated as
- * associated data. The 24-byte nonce is
- *
- *     <16-byte salt><u32 counter><u8 direction><u8[3] zero>
- *
- * where the salt is the sender's own session salt (the channel hands out one
- * per side) and direction is 1 for device-to-host, 2 for host-to-device.
- * XChaCha20 hashes the salt into a per-session subkey, so counters may restart
- * at 0 on every connection without ever repeating a nonce, and a replayed salt
- * can only break a session: it can never make a sender reuse one. Demanding the
- * next counter value in order is the whole replay defence.
- *
- * Rekey is armed, not applied: the device keeps decrypting with both the old
- * and the new key until a frame authenticates with the new one, and only then
- * switches. A host must accept replies under either key until it has seen one
- * under the new key.
- */
+#include "esp32_scanner.pb.h"
 
 #define PROTOCOL_VERSION    1
 #define PROTOCOL_KEY_SIZE   32

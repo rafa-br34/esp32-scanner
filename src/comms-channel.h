@@ -11,7 +11,13 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+// Channel types
 #define COMMS_CHANNEL_IPV4 1
+
+#define COMMS_CHANNEL_FRAME_MAX      4096
+#define COMMS_CHANNEL_FRAME_PREAMBLE 2
+#define COMMS_CHANNEL_MSG_MAX        (COMMS_CHANNEL_FRAME_MAX - COMMS_CHANNEL_FRAME_PREAMBLE)
+#define COMMS_CHANNEL_SESSION_SIZE   16
 
 typedef void (*msg_rx_cb_t)(const void* msg_data, size_t msg_size);
 
@@ -20,6 +26,7 @@ void comms_channel_rx_msg_cb(msg_rx_cb_t msg_rx_cb);
 bool comms_channel_wait_open(TickType_t time);
 
 
+//
 //
 // IPv4
 #if COMMS_CHANNEL_IPV4 == 1
@@ -33,7 +40,6 @@ void comms_channel_ipv4_drop(void);
 
 bool comms_channel_ipv4_is_open(void);
 bool comms_channel_ipv4_wait_open(TickType_t time);
-bool comms_channel_ipv4_session_id(uint8_t local_session_id[COMMS_CHANNEL_SESSION_SIZE], uint8_t peer_session_id[COMMS_CHANNEL_SESSION_SIZE]);
 
 void comms_channel_ipv4_tx_raw_msg(const void* msg_data, size_t msg_size);
 void comms_channel_ipv4_rx_raw_msg_cb(msg_rx_cb_t msg_rx_cb);

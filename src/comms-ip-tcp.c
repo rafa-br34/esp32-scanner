@@ -1,4 +1,4 @@
-#include "comms-channel.h"
+#include "comms-ip-tcp.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -7,15 +7,17 @@
 #include <unistd.h>
 #include <errno.h>
 #include <netdb.h>
-#include <sys/socket.h>
-#include <arpa/inet.h>
-#include <esp_netif.h>
+
 #include <esp_log.h>
+#include <esp_netif.h>
+#include <esp_random.h>
+#include <esp_timer.h>
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/event_groups.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
 
-static bool s_v4_conn_enable;
-static int s_v4_handle_sock;
-static struct sockaddr_in s_v4_dst_addr;
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 static bool parse_inet_addr(const char* addr, uint16_t port, int af_type, void* dst_sockaddr) {
@@ -47,9 +49,18 @@ static bool parse_inet_addr(const char* addr, uint16_t port, int af_type, void* 
 	return true;
 }
 
-static bool v4_socket_create() {
-	s_v4_handle_sock = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
-	if (s_v4_handle_sock < 0) {
+static uint32_t ip_tcp_now_ms(void) {
+	return (uint32_t)(esp_timer_get_time() / 1000);
+}
+
+static bool ip_tcp_deadline_passed(uint32_t deadline) {
+	return (int32_t)(deadline - ip_tcp_now_ms()) <= 0;
+}
+
+static bool ip_tcp_socket_create(conn_state_t* state) {
+	state->sock_handle = socket(state->address_family, SOCK_STREAM, IPPROTO_IP);
+
+	if (state->sock_handle < 0) {
 		ESP_LOGE(LOG_TAG, "Unable to create socket: errno %d", errno);
 		return false;
 	}
@@ -57,21 +68,50 @@ static bool v4_socket_create() {
 	return true;
 }
 
-static void v4_socket_cleanup() {
-	if (s_v4_handle_sock != -1) {
+static void ip_tcp_socket_cleanup(conn_state_t* state) {
+	if (state->sock_handle != -1) {
 		ESP_LOGE(LOG_TAG, "Shutting down socket");
-		shutdown(s_v4_handle_sock, 0);
-		close(s_v4_handle_sock);
-		s_v4_handle_sock = -1;
+		shutdown(state->sock_handle, 0);
+		close(state->sock_handle);
+		state->sock_handle = -1;
 	}
 }
 
-static void v4_socket_conn_loop() {
-	int result;
-	uint8_t rx_buffer[128];
+static int ip_tcp_socket_wait(conn_state_t* state, bool for_write, uint32_t timeout_ms) {
+	fd_set set;
+	struct timeval timeout;
 
-	while (s_v4_conn_enable) {
-		result = send(s_v4_handle_sock, payload, strlen(payload), 0);
+	FD_ZERO(&set);
+	FD_SET(state->sock_handle, &set);
+
+	timeout.tv_sec = (time_t)(timeout_ms / 1000);
+	timeout.tv_usec = (suseconds_t)((timeout_ms % 1000) * 1000);
+
+	const int err = select(
+		state->sock_handle + 1,
+		for_write ? NULL : &set,
+		for_write ? &set : NULL,
+		NULL,
+		&timeout
+	);
+
+	if (err > 0)
+		return 1;
+	if (err == 0)
+		return 0;
+
+	if (errno == EINTR)
+		return 1;
+
+	return -1;
+}
+
+static void ip_tcp_socket_write(conn_state_t* state, void* msg_data, size_t msg_size, uint32_t timeout_ms) {
+	int result;
+
+	while (msg_size > 0) {
+
+		result = send(state->sock_handle, payload, strlen(payload), 0);
 		if (result < 0) {
 			ESP_LOGE(LOG_TAG, "Error occurred during sending: errno %d", errno);
 			break;

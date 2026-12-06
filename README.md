@@ -110,10 +110,11 @@ Where:
 ### Mitigating initial nonce reuse
 
 Since the SoC will most likely initialize the connection using the same key it is critical to ensure that the nonce is never repeated.
-The way this is done is by making each peer exchange a cryptographically secure 16-byte nonce.  
-Right as the TCP handshake finishes the SoC will send it's nonce (`S_I`) and then the server (`S_R`).
-Since XChaCha20-Poly1305 keys are 32 bytes we can utilize BLAKE2s as a KDF to create the session nonce:  
-`session_nonce_prefix = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session]" || S_I || S_R)`
+The way this is done is by making each peer exchange a 16-byte nonce.
+When the TCP handshake finishes the SoC will send it's nonce (`S_I`) and then the server (`S_R`).  
+This nonce must be sampled from a CSPRNG as the uniqueness of `S_I || S_R` is critical.  
+Since XChaCha20-Poly1305 keys are 32 bytes we can utilize BLAKE2s alongside the preshared key (`PSK`, `comms_host_key` in the NVS) as a KDF to create the session nonce:  
+`session_nonce_prefix = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-nonce]" || S_I || S_R)`
 
 This ensures that the nonce is bound by both peers so even in the case of a replay attack a `session_nonce_prefix` can't be repeated.  
 It is still worth mentioning that a replayed/forged salt can break the session.  
@@ -122,7 +123,7 @@ As soon as this initial 32-byte exchange complete both peers must automatically 
 ### XChaCha20-Poly1305 Key derivation
 
 Using the initial nonces we then derive the XChaCha20-Poly1305 symmetric key:  
-`session_key = BLAKE2s(key = PSK, size = 32, data = "esp32-scanner[key]" || S_I || S_R)`
+`session_key = BLAKE2s(key = PSK, size = 32, data = "esp32-scanner[session-key]" || S_I || S_R)`
 
 ### XChaCha20-Poly1305 Nonce
 
@@ -131,13 +132,13 @@ The XChaCha20-Poly1305 nonce is built as follows:
 
 Where:
 
-- `session_nonce_prefix`: The 16-byte random nonce returned by HKDF.
+- `session_nonce_prefix`: The 16-byte random nonce previously derived.
 - `msg_index`: The message index, network-order, starting at 0 on every connection and incrementing per message sent in that direction.
 - `msg_dir`: The message direction 1 for SoC to host, 2 for host to SoC.
 - `zero`: Reserved, all zeros.
 
 Each peer should also only accept the `msg_index` value, which is the replay defense.  
-A frame above 4096 bytes, or one which has failed halfway, drops the connection instead of resynchronising.
+A frame above 4096 bytes, or one which has failed halfway, drops the connection instead of resynchronizing.
 This is done because frames above 4kb are practically impossible to happen, and since TCP operates in a stream-like fashion, it ends up being easier to just rebuild the session.  
 In the very unlikely case that `msg_index` is about to overflow the connection also gets dropped.  
 
@@ -172,6 +173,6 @@ The following references were used while building this project:
 - [ESP-IDF Programming Guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/index.html) (ESP32 docs)
 - [ProtoBuf guides](https://protobuf.dev/programming-guides/proto3) (Schema based language for protocol definition)
 - [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439), [XChaCha20-Poly1305 draft](https://datatracker.ietf.org/doc/draft-irtf-cfrg-xchacha/) (The AEAD cipher behind the control channel)
-- [RFC 7693](https://www.rfc-editor.org/info/rfc7693) (BLAKE2 hashing algorithms)
+- [RFC 7693](https://www.rfc-editor.org/info/rfc7693) (BLAKE2 hashing function)
 - [py-wg](https://github.com/rafa-br34/py-wg) (Quick recap on a few packet types)
 - My older network related projects (Some of the C structs were taken from them)

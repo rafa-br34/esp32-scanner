@@ -7,10 +7,8 @@ message Envelope {
 		ScanRequest request = 3;
 		ScanResponse response = 4;
 		ScanStop stop = 5;
-		RekeyRequest rekey_request = 6;
-		RekeyResponse rekey_response = 7;
-		ConfigRequest config_request = 8;
-		ConfigResponse config_response = 9;
+		ConfigRequest config_request = 6;
+		ConfigResponse config_response = 7;
 	}
 }
 
