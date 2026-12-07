@@ -31,13 +31,21 @@ typedef enum {
 	ENCAP_DIR_DST_TO_SRC = 2
 } encap_msg_dir_t;
 
+typedef enum {
+	ENCAP_RES_OKAY,
+	ENCAP_RES_INVALID,
+	ENCAP_RES_RECONNECT
+} encap_result_t;
+
 typedef struct {
 	bool established;
 
-	uint8_t dst_nonce[ENCAP_NONCE_SIZE];
-	uint32_t dst_msg_count;
+	bool src_nonce_ready;
 	uint8_t src_nonce[ENCAP_NONCE_SIZE];
 	uint32_t src_msg_count;
+	bool dst_nonce_ready;
+	uint8_t dst_nonce[ENCAP_NONCE_SIZE];
+	uint32_t dst_msg_count;
 
 	uint8_t preshared_key[ENCAP_KEY_SIZE];
 	uint8_t session_key[ENCAP_KEY_SIZE];
@@ -49,14 +57,14 @@ typedef struct {
 	size_t msg_size;
 } encap_msg_buf_t;
 
-void encap_init(encap_session_t* state);
-
 void encap_get_src_nonce(encap_session_t* state, uint8_t nonce[ENCAP_NONCE_SIZE]);
 void encap_set_dst_nonce(encap_session_t* state, const uint8_t nonce[ENCAP_NONCE_SIZE]);
+
+void encap_prepare(encap_session_t* state);
 bool encap_establish(encap_session_t* state);
 
-bool encap_message_encapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg);
-bool encap_message_decapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg);
+encap_result_t encap_message_encapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg);
+encap_result_t encap_message_decapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg);
 
 void encap_alloc(encap_msg_buf_t* buf, size_t size);
 void encap_free(encap_msg_buf_t* buf);

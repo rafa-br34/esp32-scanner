@@ -30,9 +30,11 @@ static inline void crypto_zero(void* ptr, size_t size) {
 		size--;
 	}
 }
+#define crypto_zero_sizeof(value) crypto_zero((value), sizeof((value)))
 
-static CRYPTO_ALWAYS_INLINE void crypto_fastzero(void* ptr, size_t size) { memset(ptr, 0, size); } // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
-
+static CRYPTO_ALWAYS_INLINE void crypto_fastzero(void* ptr, size_t size) {
+	memset(ptr, 0, size); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+}
 #define crypto_fastzero_sizeof(value) crypto_fastzero((value), sizeof((value)))
 
 static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotl32(uint32_t x, uint8_t n) { return (x << n) | (x >> (32 - n)); }

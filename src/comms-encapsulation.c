@@ -33,38 +33,6 @@ static bool encap_kdf(
 	return true;
 }
 
-static bool encap_derive(encap_session_t* state) {
-	bool result;
-
-	// session_nonce = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-nonce]" || S_I || S_R)
-	result = encap_kdf(
-		16,
-		state->preshared_key,
-		KDF_SESSION_NONCE_MARKER,
-		sizeof(KDF_SESSION_NONCE_MARKER),
-		state->src_nonce,
-		state->dst_nonce,
-		state->session_nonce
-	);
-	if (!result)
-		return false;
-
-	// session_key = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-key]" || S_I || S_R)
-	result = encap_kdf(
-		32,
-		state->preshared_key,
-		KDF_SESSION_KEY_MARKER,
-		sizeof(KDF_SESSION_KEY_MARKER),
-		state->src_nonce,
-		state->dst_nonce,
-		state->session_key
-	);
-	if (!result)
-		return false;
-
-	return true;
-}
-
 static void encap_gen_nonce(const uint8_t session_nonce[16], uint32_t msg_index, uint8_t msg_dir, uint8_t nonce_out[24]) {
 	// NOLINTBEGIN(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 
@@ -92,11 +60,15 @@ void encap_free(encap_msg_buf_t* buf) {
 }
 
 
-void encap_init(encap_session_t* state) {
-	state->src_msg_count = 0;
-	state->dst_msg_count = 0;
+void encap_prepare(encap_session_t* state) {
+	state->established = false;
 
+	state->src_nonce_ready = false;
+	state->src_msg_count = 0;
 	crypto_fastzero_sizeof(state->src_nonce);
+
+	state->dst_nonce_ready = false;
+	state->dst_msg_count = 0;
 	crypto_fastzero_sizeof(state->dst_nonce);
 
 	crypto_fastzero_sizeof(state->session_key);
@@ -104,22 +76,56 @@ void encap_init(encap_session_t* state) {
 }
 
 void encap_get_src_nonce(encap_session_t* state, uint8_t nonce[ENCAP_NONCE_SIZE]) {
+	state->src_nonce_ready = true;
 	esp_fill_random(state->src_nonce, ENCAP_NONCE_SIZE);
 	encap_nonce_copy(nonce, state->src_nonce);
 }
 
 void encap_set_dst_nonce(encap_session_t* state, const uint8_t nonce[ENCAP_NONCE_SIZE]) {
+	state->dst_nonce_ready = true;
 	encap_nonce_copy(state->dst_nonce, nonce);
 }
 
+
 bool encap_establish(encap_session_t* state) {
-	return state->established = encap_derive(state);
+	if (!state->src_nonce_ready || !state->dst_nonce_ready)
+		return false;
+
+	// session_nonce = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-nonce]" || S_I || S_R)
+	bool result_nonce = encap_kdf(
+		16,
+		state->preshared_key,
+		KDF_SESSION_NONCE_MARKER,
+		sizeof(KDF_SESSION_NONCE_MARKER),
+		state->src_nonce,
+		state->dst_nonce,
+		state->session_nonce
+	);
+	if (!result_nonce)
+		return false;
+
+	// session_key = BLAKE2s(key = PSK, size = 16, data = "esp32-scanner[session-key]" || S_I || S_R)
+	bool result_key = encap_kdf(
+		32,
+		state->preshared_key,
+		KDF_SESSION_KEY_MARKER,
+		sizeof(KDF_SESSION_KEY_MARKER),
+		state->src_nonce,
+		state->dst_nonce,
+		state->session_key
+	);
+	if (!result_key)
+		return false;
+
+	return state->established = true;
 };
 
 
-bool encap_message_encapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg) {
-	if (!state->established || msg_data == NULL || msg_size == 0 || out_msg == NULL)
-		return false;
+encap_result_t encap_message_encapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg) {
+	if (!state->established)
+		return ENCAP_RES_RECONNECT;
+	if (msg_data == NULL || msg_size == 0 || out_msg == NULL)
+		return ENCAP_RES_INVALID;
 
 	uint8_t cipher_nonce[XCHACHA20_POLY1305_NONCE_SIZE];
 	uint32_t msg_index = htonl(state->src_msg_count++);
@@ -147,21 +153,20 @@ bool encap_message_encapsulate(encap_session_t* state, const void* msg_data, siz
 
 	if (!result) {
 		encap_free(out_msg);
-		return false;
+		return ENCAP_RES_RECONNECT;
 	}
 
 
 	// NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 	memcpy(out_msg->msg_data, &header, sizeof(header));
 
-	return true;
+	return ENCAP_RES_OKAY;
 }
-bool encap_message_decapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg) {
+encap_result_t encap_message_decapsulate(encap_session_t* state, const void* msg_data, size_t msg_size, encap_msg_buf_t* out_msg) {
 	if (!state->established)
-		return false;
-
+		return ENCAP_RES_RECONNECT;
 	if (msg_data == NULL || msg_size < ENCAP_FRAME_HDR_SIZE || out_msg == NULL || msg_size > ENCAP_FRAME_MAX_SIZE)
-		return false;
+		return ENCAP_RES_INVALID;
 
 	encap_msg_hdr_t* header = (encap_msg_hdr_t*)msg_data;
 
@@ -169,10 +174,10 @@ bool encap_message_decapsulate(encap_session_t* state, const void* msg_data, siz
 	uint32_t hdr_msg_index = ntohl(header->msg_index);
 
 	if (hdr_msg_size != msg_size)
-		return false;
+		return ENCAP_RES_INVALID;
 
 	if (hdr_msg_index <= state->dst_msg_count)
-		return false;
+		return ENCAP_RES_INVALID;
 
 	state->dst_msg_count = hdr_msg_index;
 
@@ -194,8 +199,8 @@ bool encap_message_decapsulate(encap_session_t* state, const void* msg_data, siz
 
 	if (!result) {
 		encap_free(out_msg);
-		return false;
+		return ENCAP_RES_RECONNECT;
 	}
 
-	return true;
+	return ENCAP_RES_OKAY;
 }
