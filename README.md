@@ -155,7 +155,7 @@ The XChaCha20-Poly1305 AAD is simply the first 16 bytes of the header, so:
 
 ### Protobuf definitions
 
-The protobuf schema can be found in [docs/protocol/esp32_scanner.proto](docs/protocol/esp32_scanner.proto), the bounds that keep it statically allocated in [docs/protocol/esp32_scanner.options](docs/protocol/esp32_scanner.options), and the design notes in [docs/comms-audit.md](docs/comms-audit.md).
+The protobuf schema can be found in [docs/protocol/esp32_scanner.proto](docs/protocol/esp32_scanner.proto), the bounds that keep it statically allocated in [docs/protocol/esp32_scanner.options](docs/protocol/esp32_scanner.options).
 
 #### Envelope
 

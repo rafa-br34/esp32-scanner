@@ -17,7 +17,7 @@
 #define ENCAP_FRAME_MAX_SIZE 4096
 #define ENCAP_FRAME_HDR_SIZE 32
 #define ENCAP_MSG_MAX_SIZE   (ENCAP_FRAME_MAX_SIZE - ENCAP_FRAME_HDR_SIZE)
-
+#define ENCAP_MSG_MAX_COUNT  (UINT32_MAX - 4096)
 
 typedef struct __attribute__((packed)) {
 	uint16_t msg_size;
