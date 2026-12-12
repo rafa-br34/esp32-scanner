@@ -338,18 +338,6 @@ static void xchacha20_poly1305_mac(
 	crypto_zero(&state, sizeof(state));
 }
 
-static bool xchacha20_poly1305_tag_equal(
-	const uint8_t left[XCHACHA20_POLY1305_TAG_SIZE],
-	const uint8_t right[XCHACHA20_POLY1305_TAG_SIZE]
-) {
-	uint32_t difference = 0;
-
-	for (size_t i = 0; i < XCHACHA20_POLY1305_TAG_SIZE; i++)
-		difference |= (uint32_t)(left[i] ^ right[i]);
-
-	return difference == 0;
-}
-
 static bool xchacha20_poly1305_validate_params(
 	const uint8_t* key,
 	const uint8_t* nonce,
@@ -427,7 +415,7 @@ bool xchacha20_poly1305_decrypt(
 
 	// Verify before touching plaintext_out, so a forged message leaves it intact
 	xchacha20_poly1305_mac(expected_tag, one_time_key, aad, aad_size, cipher, cipher_size);
-	is_valid = xchacha20_poly1305_tag_equal(expected_tag, tag);
+	is_valid = crypto_compare(expected_tag, tag, XCHACHA20_POLY1305_TAG_SIZE);
 
 	if (is_valid)
 		chacha20_xor((uint8_t*)plaintext_out, (const uint8_t*)cipher, cipher_size, state);

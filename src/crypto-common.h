@@ -1,6 +1,7 @@
 #ifndef _INC_ESP32_SCANNER_CRYPTO_COMMON
 #define _INC_ESP32_SCANNER_CRYPTO_COMMON
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -15,6 +16,8 @@
 #define CRYPTO_ROTR32(x, n) (((x) >> ((n) & 31)) | ((x) << ((32 - ((n) & 31)) & 31)))
 #define CRYPTO_ALIGNED(ptr) (((uintptr_t)(ptr) & 3u) == 0u)
 
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotl32(uint32_t x, uint8_t n) { return (x << n) | (x >> (32 - n)); }
+static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotr32(uint32_t x, uint8_t n) { return (x >> n) | (x << (32 - n)); }
 
 typedef uint8_t __attribute__((may_alias)) crypto_u8_alias;
 typedef uint16_t __attribute__((may_alias)) crypto_u16_alias;
@@ -37,9 +40,15 @@ static CRYPTO_ALWAYS_INLINE void crypto_fastzero(void* ptr, size_t size) {
 }
 #define crypto_fastzero_sizeof(value) crypto_fastzero((value), sizeof((value)))
 
-static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotl32(uint32_t x, uint8_t n) { return (x << n) | (x >> (32 - n)); }
-static CRYPTO_ALWAYS_INLINE uint32_t crypto_rotr32(uint32_t x, uint8_t n) { return (x >> n) | (x << (32 - n)); }
+// Constant time comparison
+static CRYPTO_ALWAYS_INLINE bool crypto_compare(const void* a_ptr, const void* b_ptr, size_t size) {
+	uint32_t difference = 0;
 
+	for (size_t i = 0; i < size; i++)
+		difference |= (uint32_t)(((uint8_t*)a_ptr)[i] ^ ((uint8_t*)b_ptr)[i]);
+
+	return difference == 0;
+}
 
 //
 // Little-endian
