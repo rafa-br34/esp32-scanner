@@ -201,19 +201,19 @@ size_t uart_read_line_echo(char* buffer, size_t size, uint32_t timeout) {
 	return uart_read_line_internal(buffer, size, true, timeout);
 }
 
-bool uart_prompt_yesno(uint32_t timeout) {
+int uart_prompt_yesno(uint32_t timeout) {
 	char answer[UART_YESNO_BUFFER_SIZE];
 
 	const size_t length = uart_read_line_echo(answer, sizeof(answer), timeout);
 	if (length == 0)
-		return false;
+		return -1;
 
 	// An overlong answer leaves the rest of the line behind, which the next read
 	// would otherwise see as input.
 	if (length == sizeof(answer) - 1)
 		uart_discard_input();
 
-	return tolower((unsigned char)answer[0]) == 'y';
+	return (tolower((unsigned char)answer[0]) == 'y');
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOGW expands into deeply nested blocks

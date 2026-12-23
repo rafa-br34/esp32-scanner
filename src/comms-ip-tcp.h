@@ -28,6 +28,9 @@
 
 typedef void (*ip_tcp_msg_rx_cb_t)(const void* msg_data, size_t msg_size);
 
+typedef struct conn_state conn_state_t;
+typedef bool (*ip_tcp_handshake_cb_t)(conn_state_t* state);
+
 /*
  * One client TCP link.
  *
@@ -36,11 +39,12 @@ typedef void (*ip_tcp_msg_rx_cb_t)(const void* msg_data, size_t msg_size);
  * ip_tcp_close(), so losing the host only delays the next session instead of ending it. The fields above the
  * transport ones are caller tuned, anything below belongs to the transport and must not be touched while it runs.
  */
-typedef struct {
+struct conn_state {
 	uint32_t poll_time_ms;
 	uint8_t* recv_buffer_data; // One complete frame, size field included
 	size_t recv_buffer_size;
 	ip_tcp_msg_rx_cb_t message_rx_cb;
+	ip_tcp_handshake_cb_t handshake_cb; // Optional, runs right after every TCP connect
 
 	int address_family;
 	int sock_handle;
@@ -54,7 +58,7 @@ typedef struct {
 		struct sockaddr_in v4;
 		struct sockaddr_in6 v6;
 	} dst_addr;
-} conn_state_t;
+};
 
 
 void ip_tcp_init(conn_state_t* state);
@@ -73,6 +77,13 @@ bool ip_tcp_wait_open(conn_state_t* state, TickType_t ticks);
 // for the duration of the call. The whole frame is delivered, size field included, and a frame that does not fit
 // recv_buffer_size tears the link down instead of being split. NULL disables delivery.
 void ip_tcp_msg_rx_cb(conn_state_t* state, ip_tcp_msg_rx_cb_t message_rx_cb);
+
+// Optional per-link handshake. It runs in the transport task after the TCP connection is published and before
+// the framed receive loop starts; returning false tears the link down and retries it. While it runs, use only
+// the raw helpers below (they do not use the frame size field or the socket lock).
+void ip_tcp_handshake_cb(conn_state_t* state, ip_tcp_handshake_cb_t handshake_cb);
+bool ip_tcp_handshake_tx(conn_state_t* state, const void* data, size_t size);
+bool ip_tcp_handshake_rx(conn_state_t* state, void* data, size_t size, uint32_t timeout_ms);
 
 // Sends one complete frame, taking its size from the frame's own size field. False when the link is down, the
 // frame is malformed or the write did not finish; a half written frame drops the link so the next session starts

@@ -65,7 +65,10 @@ size_t uart_read_line(char* buffer, size_t size, uint32_t timeout);
 size_t uart_read_line_echo(char* buffer, size_t size, uint32_t timeout);
 size_t uart_available(void);
 
-bool uart_prompt_yesno(uint32_t timeout);
+// -1 Unanswered
+// 0 No
+// 1 Yes
+int uart_prompt_yesno(uint32_t timeout);
 
 void uart_drain(void);
 void uart_discard_input(void);

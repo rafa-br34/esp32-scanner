@@ -1,8 +1,11 @@
 # nanopb options for esp32_scanner.proto
 # These bounds are what make the bytes/repeated fields static instead of silently-dropping callbacks
+# String max_size includes the terminating NUL, so it is the ctrl-config max_size + 1.
 
-ScanRequest.address_range    max_count:128
-ScanRequest.port_range       max_count:64
+# The worst-case encoded ScanRequest must fit one encrypted frame's plaintext
+# budget (ENCAP_MSG_MAX_SIZE = 4064): 64 * 38 + 32 * 38 + 27 = 3675 bytes.
+ScanRequest.address_range    max_count:64
+ScanRequest.port_range       max_count:32
 
 ValueRange.first             max_size:16
 ValueRange.last              max_size:16
@@ -12,8 +15,8 @@ HostEntry.host_port          max_size:2
 
 ScanResponse.host_entries    max_count:16
 
-ConfigRequest.wifi_sta_ssid  max_size:32
-ConfigRequest.wifi_sta_pass  max_size:64
-ConfigRequest.comms_host_addr max_size:64
-ConfigRequest.comms_host_port max_size:8
-ConfigRequest.comms_host_port max_size:32
+ConfigRequest.wifi_sta_ssid   max_size:33
+ConfigRequest.wifi_sta_pass   max_size:65
+ConfigRequest.comms_host_addr max_size:65
+ConfigRequest.comms_host_port max_size:6
+ConfigRequest.comms_host_key  max_size:65

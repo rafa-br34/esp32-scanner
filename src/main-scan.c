@@ -1,6 +1,6 @@
 #include "main-scan.h"
 
-#include "comms-protocol.h"
+#include "main-control-loop.h"
 
 #include <stdbool.h>
 #include <string.h>
@@ -190,9 +190,9 @@ static void scanner_rx_worker(void* task_param) {
 
 		host_entry.host_addr.size = sizeof(uint32_t);
 		// Already in network order on the wire, which is the schema's contract
-		memcpy(host_entry.host_addr.bytes, &ipv4_hdr->src_addr.u32, sizeof(uint32_t));
+		memcpy(host_entry.host_addr.bytes, &ipv4_hdr->src_addr.u32, sizeof(uint32_t)); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 		host_entry.host_port.size = sizeof(uint16_t);
-		memcpy(host_entry.host_port.bytes, &tcp_hdr->src_port, sizeof(uint16_t));
+		memcpy(host_entry.host_port.bytes, &tcp_hdr->src_port, sizeof(uint16_t)); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 
 		if (tcp_flags & TCP_FG_RST) {
 			host_entry.host_state = HostState_HOST_STATE_TCP_CLOSED;
@@ -205,7 +205,7 @@ static void scanner_rx_worker(void* task_param) {
 
 		host_entry.elapsed_ms = (uint32_t)((xTaskGetTickCount() - s_state.start_time) * portTICK_PERIOD_MS);
 
-		protocol_tx_host_entry(&host_entry);
+		control_loop_tx_host_entry(&host_entry);
 
 		pbuf_free(pkt_buf);
 	}
@@ -277,6 +277,8 @@ void scanner_tx_worker(void* task_param) {
 	const size_t frame_alloc = frame_len < 60 ? 60 : frame_len; // Ethernet minimum excluding the FCS
 	const uint64_t address_count = ipv4range_count(&s_state.ip_range.v4);
 	const uint32_t port_count = s_state.port_range.port_count;
+	const uint32_t throttler_rate = s_state.throttler_rate;
+	size_t throttler_batch = 0;
 	uint32_t tx_fail = 0;
 	uint32_t sent = 0;
 	struct pbuf* frame_buf = NULL;
@@ -370,6 +372,19 @@ void scanner_tx_worker(void* task_param) {
 		uint32_t xorshift32_state = xorwow(&g_xorwow_state);
 
 		for (uint32_t addr_idx = 0; addr_idx < address_count; addr_idx++) {
+			if (throttler_rate != 0) {
+				if (s_tx_halt_signal)
+					goto _done;
+
+				if (throttler_batch == 0)
+					throttler_batch = throttler_next(&s_state.throttler);
+
+				if (s_tx_halt_signal)
+					goto _done;
+
+				throttler_batch--;
+			}
+
 			uint32_t dst_addr = blackrock32_shuffle(&br32_address, addr_idx);
 
 			ipv4_hdr->checksum = 0x0000;
@@ -461,6 +476,13 @@ static bool create_semaphore(SemaphoreHandle_t* semaphore_handle, const char* se
 	}
 
 	return true;
+}
+
+void scanner_set_throttler_rate(uint32_t rate) {
+	s_state.throttler_rate = rate;
+
+	if (rate != 0)
+		throttler_init(&s_state.throttler, rate, 1, 512);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*

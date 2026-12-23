@@ -39,7 +39,7 @@ This project aims to challenge the capabilities of the ESP32 series of SoC for l
 For that we implement a pruned-down version of Masscan.  
 Many features similar to Masscan got carried over but, of course, some compromises were needed to be made, namely:
 
-- Seeded XXHash32 over salted SipHash24 for SYN seqnum generation.
+- Seeded XXHash32 for SYN seqnum generation.
 - Pruned version of BlackRock (Feistel network based shuffling algorithm).
 - XorShift based PRNGs (XorShift32 and XorWow) seeded from hardware RNGs.
 - Currently only supports IPv4 SYN scans (both SYN-ACKs and RSTs).
@@ -48,7 +48,7 @@ Many features similar to Masscan got carried over but, of course, some compromis
 Now many of these features being downgraded are not exactly a big deal.  
 For instance while XXHash32 is not in any way cryptographically secure it doesn't really matter since TCP connections usually do not last more than 6 packets (3 handshake, 2 data). Empirical tests also have shown can perform 2-3x better than SipHash24 in RISC-V.  
 For time critical RNG needs, XorShift32 is used, but for more security critical needs, XorWow is used.  
-Since XorWow is non-linear we seed once and use that as the ground truth for our other PRNGs.  
+Since XorWow is non-linear we seed once and use that as the ground truth for our other PRNGs (except CSPRNGs).  
 Once again XorWow isn't in any way secure, but it's a compromise we can make here.  
 In the case of BlackRock, for IPv4 two BlackRock structs are iterated (for the address and the port), the seed is then regenerated using XorWow every full rotation.  
 It's also worth noting that the RX path won't track retransmits.  

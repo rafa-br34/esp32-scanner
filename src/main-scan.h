@@ -9,6 +9,7 @@
 #include "ctrl-portrange.h"
 #include "ctrl-ipv4range.h"
 #include "ctrl-ipv6range.h"
+#include "ctrl-throttler.h"
 #include "stack-ip.h"
 #include "stack-ethernet.h"
 #include "stack-tcp.h"
@@ -32,6 +33,8 @@ typedef struct {
 	uint32_t cookie_entropy; // Choosen at the beginning of every scan
 
 	port_range_t port_range;
+	struct ctrl_throttler throttler;
+	uint32_t throttler_rate; // Packets per second, 0 = maximum/unlimited
 	union {
 		ipv4range_t v4;
 		ipv6range_t v6;
@@ -62,6 +65,8 @@ typedef struct {
 void scan_l2_hook_init(void);
 
 scan_state_t* scan_get(void);
+// Sets the next scan's pacing rate in packets per second; 0 means unlimited.
+void scanner_set_throttler_rate(uint32_t rate);
 void scanner_start(void);
 void scanner_stop(void);
 bool scan_running(void);

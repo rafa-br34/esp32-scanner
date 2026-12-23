@@ -351,8 +351,9 @@ static ip_tcp_read_t ip_tcp_socket_read_head(conn_state_t* state, uint8_t* frame
  *
  */
 
-// Only a socket that finished its handshake is published: senders check the event bit under the same lock, so the
-// handle and the bit can never disagree for long enough to write into a connecting socket.
+// Only a connected socket is published: senders check the event bit under the same lock, so the handle and the bit
+// can never disagree for long enough to write into a connecting socket. Once published, the optional handshake
+// callback runs in this task before the framed receive loop starts.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
 static bool ip_tcp_link_publish(conn_state_t* state) {
 	if (xSemaphoreTake(state->sock_lock, pdMS_TO_TICKS(IP_TCP_LOCK_TIMEOUT_MS)) != pdTRUE) {
@@ -560,6 +561,9 @@ static bool ip_tcp_connect_once(conn_state_t* state) {
 	if (!ip_tcp_link_publish(state))
 		return false;
 
+	if (state->handshake_cb != NULL && !state->handshake_cb(state))
+		return false;
+
 	ip_tcp_log_connected(state);
 
 	return true;
@@ -615,6 +619,7 @@ void ip_tcp_init(conn_state_t* state) {
 	state->conn_enable = false;
 	state->drop_requested = false;
 	state->message_rx_cb = NULL;
+	state->handshake_cb = NULL;
 	state->address_family = AF_UNSPEC;
 
 	if (state->poll_time_ms == 0)
@@ -670,6 +675,7 @@ void ip_tcp_deinit(conn_state_t* state) {
 	state->sock_handle = -1;
 	state->conn_enable = false;
 	state->drop_requested = false;
+	state->handshake_cb = NULL;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
@@ -825,6 +831,35 @@ void ip_tcp_msg_rx_cb(conn_state_t* state, ip_tcp_msg_rx_cb_t message_rx_cb) {
 		return;
 
 	state->message_rx_cb = message_rx_cb;
+}
+
+void ip_tcp_handshake_cb(conn_state_t* state, ip_tcp_handshake_cb_t handshake_cb) {
+	if (state == NULL)
+		return;
+
+	state->handshake_cb = handshake_cb;
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
+bool ip_tcp_handshake_tx(conn_state_t* state, const void* data, size_t size) {
+	if (state == NULL || state->sock_handle < 0 || data == NULL || size == 0) {
+		ESP_LOGE(LOG_TAG, "Invalid raw handshake TX arguments");
+		return false;
+	}
+
+	const uint32_t deadline = ip_tcp_now_ms() + IP_TCP_TX_TIMEOUT_MS;
+
+	return ip_tcp_socket_send_all(state, state->sock_handle, data, size, deadline);
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
+bool ip_tcp_handshake_rx(conn_state_t* state, void* data, size_t size, uint32_t timeout_ms) {
+	if (state == NULL || state->sock_handle < 0 || data == NULL || size == 0) {
+		ESP_LOGE(LOG_TAG, "Invalid raw handshake RX arguments");
+		return false;
+	}
+
+	return ip_tcp_socket_read_all(state, data, size, timeout_ms) == IP_TCP_READ_OK;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)

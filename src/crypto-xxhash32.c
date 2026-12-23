@@ -137,12 +137,12 @@ void xxhash32_process(xxhash32_ctx_t* ctx, const void* msg_data, size_t msg_size
 		const size_t fill = sizeof(ctx->src_buffer) - ctx->src_index;
 
 		if (msg_size < fill) {
-			memcpy(&ctx->src_buffer[ctx->src_index], msg, msg_size);
+			memcpy(&ctx->src_buffer[ctx->src_index], msg, msg_size); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 			ctx->src_index += msg_size;
 			return;
 		}
 
-		memcpy(&ctx->src_buffer[ctx->src_index], msg, fill);
+		memcpy(&ctx->src_buffer[ctx->src_index], msg, fill); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 		xxhash32_process_block(ctx->acc, ctx->src_buffer, CRYPTO_ALIGNED(ctx->src_buffer));
 
 		msg += fill;
@@ -162,7 +162,7 @@ void xxhash32_process(xxhash32_ctx_t* ctx, const void* msg_data, size_t msg_size
 
 	// Keep the tail for the next call, or for xxhash32_finalize()
 	if (msg_size > 0) {
-		memcpy(ctx->src_buffer, msg, msg_size);
+		memcpy(ctx->src_buffer, msg, msg_size); // NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 		ctx->src_index = msg_size;
 	}
 }
