@@ -67,7 +67,7 @@ void scan_l2_hook_init(void);
 scan_state_t* scan_get(void);
 // Sets the next scan's pacing rate in packets per second; 0 means unlimited.
 void scanner_set_throttler_rate(uint32_t rate);
-void scanner_start(void);
+bool scanner_start(void);
 void scanner_stop(void);
 bool scan_running(void);
 

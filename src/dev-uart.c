@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <driver/uart_vfs.h>
@@ -71,24 +72,41 @@ void uart_printf(const char* format, ...) {
 	if (!s_uart_initialized || format == NULL)
 		return;
 
-	char buffer[UART_PRINTF_BUFFER_SIZE];
 	va_list arguments;
-
 	va_start(arguments, format);
+
+	va_list measure_arguments;
+	va_copy(measure_arguments, arguments);
 	// NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
-	const int length = vsnprintf(
-		buffer,
-		sizeof(buffer),
-		format,
-		arguments
-	);
+	const int needed = vsnprintf(NULL, 0, format, measure_arguments);
+	va_end(measure_arguments);
+
+	if (needed <= 0) {
+		va_end(arguments);
+		return;
+	}
+
+	char stack_buffer[UART_PRINTF_BUFFER_SIZE];
+	char* output = stack_buffer;
+	size_t capacity = sizeof(stack_buffer);
+
+	if ((size_t)needed >= capacity) {
+		char* heap_buffer = malloc((size_t)needed + 1);
+		if (heap_buffer != NULL) {
+			output = heap_buffer;
+			capacity = (size_t)needed + 1;
+		}
+	}
+
+	// NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+	vsnprintf(output, capacity, format, arguments);
 	va_end(arguments);
 
-	if (length <= 0)
-		return;
+	const size_t length = strnlen(output, capacity - 1);
+	uart_write(output, length);
 
-	const size_t writable = (size_t)length < sizeof(buffer) ? (size_t)length : sizeof(buffer) - 1;
-	uart_write(buffer, writable);
+	if (output != stack_buffer)
+		free(output);
 }
 
 size_t uart_read(void* data, size_t size, uint32_t timeout) {

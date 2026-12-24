@@ -31,6 +31,9 @@ static eth_addr_t s_dst_mac_addr;
 static size_t s_retry_num;
 static size_t s_retry_max;
 static EventGroupHandle_t s_wifi_event_group;
+static esp_netif_t* s_sta_netif;
+static bool s_wifi_initialized;
+static bool s_wifi_started;
 
 #define WIFI_CONNECTED_BIT BIT0
 #define WIFI_FAIL_BIT      BIT1
@@ -121,24 +124,45 @@ static bool collect_dst_data(esp_netif_t* esp_netif) {
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries) {
-	s_wifi_event_group = xEventGroupCreate();
+	if (!s_wifi_initialized) {
+		s_wifi_event_group = xEventGroupCreate();
+		if (s_wifi_event_group == NULL) {
+			ESP_LOGE(LOG_TAG, "No memory for the Wi-Fi event group");
+			return false;
+		}
+
+		// 1. Initialize TCP/IP and event loop once. The default event loop may
+		// already exist if another component created it first.
+		esp_err_t err = esp_netif_init();
+		if (err != ESP_OK && err != ESP_ERR_INVALID_STATE)
+			ESP_ERROR_CHECK(err);
+
+		err = esp_event_loop_create_default();
+		if (err != ESP_OK && err != ESP_ERR_INVALID_STATE)
+			ESP_ERROR_CHECK(err);
+
+		s_sta_netif = esp_netif_create_default_wifi_sta();
+		if (s_sta_netif == NULL) {
+			ESP_LOGE(LOG_TAG, "Unable to create the Wi-Fi STA netif");
+			return false;
+		}
+
+		// 2. Initialize Wi-Fi with default config
+		wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+		ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+
+		// 3. Register event handlers
+		esp_event_handler_instance_t instance_any_id;
+		esp_event_handler_instance_t instance_got_ip;
+		ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &event_handler, NULL, &instance_any_id));
+		ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &event_handler, NULL, &instance_got_ip));
+
+		s_wifi_initialized = true;
+	}
+
 	s_retry_num = 0;
 	s_retry_max = retries;
-
-	// 1. Initialize TCP/IP and event loop
-	ESP_ERROR_CHECK(esp_netif_init());
-	ESP_ERROR_CHECK(esp_event_loop_create_default());
-	esp_netif_t* netif_ptr = esp_netif_create_default_wifi_sta();
-
-	// 2. Initialize Wi-Fi with default config
-	wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-	ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-
-	// 3. Register event handlers
-	esp_event_handler_instance_t instance_any_id;
-	esp_event_handler_instance_t instance_got_ip;
-	ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &event_handler, NULL, &instance_any_id));
-	ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &event_handler, NULL, &instance_got_ip));
+	xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
 
 	// 4. Configure STA credentials and mode
 	wifi_config_t wifi_config = {
@@ -158,12 +182,24 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 		sizeof(wifi_config.sta.password)
 	);
 
-	ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
 	ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
 
-	// 5. Start Wi-Fi
-	ESP_ERROR_CHECK(esp_wifi_start());
-	ESP_LOGI(LOG_TAG, "wifi_init_sta finished.");
+	// 5. Start Wi-Fi once. On credential retries the driver is already started
+	// (and disconnected after the previous attempt), so reconnect with the new
+	// config instead of initializing the event loop and Wi-Fi driver again.
+	if (!s_wifi_started) {
+		ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+		ESP_ERROR_CHECK(esp_wifi_start());
+		s_wifi_started = true;
+		ESP_LOGI(LOG_TAG, "wifi_init_sta finished.");
+	}
+	else {
+		esp_err_t err = esp_wifi_connect();
+		if (err != ESP_OK) {
+			ESP_LOGE(LOG_TAG, "Unable to reconnect with new Wi-Fi config: %s", esp_err_to_name(err));
+			return false;
+		}
+	}
 
 	// Wait for connection or failure
 	EventBits_t bits = xEventGroupWaitBits(
@@ -175,14 +211,14 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 	);
 
 	if (bits & WIFI_CONNECTED_BIT) {
-		collect_src_data(netif_ptr);
+		collect_src_data(s_sta_netif);
 
 		// The gateway only enters the ARP table once something tried to route to it,
 		// so kick a request and give the reply a moment to land
 		bool have_gw = false;
 
 		for (size_t arp_try = 0; arp_try < 20 && !have_gw; arp_try++) {
-			have_gw = collect_dst_data(netif_ptr);
+			have_gw = collect_dst_data(s_sta_netif);
 
 			if (!have_gw)
 				vTaskDelay(pdMS_TO_TICKS(100));

@@ -1,5 +1,6 @@
 #include "main-control-loop.h"
 
+#include "crypto-common.h"
 #include "ctrl-config.h"
 #include "ctrl-ipv4range.h"
 #include "ctrl-portrange.h"
@@ -29,14 +30,14 @@
  */
 
 #define CONTROL_TASK_STACK        6144 // NVS/config work and the decode path run on this stack
-#define CONTROL_TASK_PRIO         3
+#define CONTROL_TASK_PRIO         6
 #define CONTROL_TICK_MS           250
 #define CONTROL_STATUS_PERIOD_MS  1000 // Heartbeat while there is nothing else to send
 #define CONTROL_STOP_TIMEOUT_MS   10000
 #define CONTROL_RX_QUEUE_LEN      4
 #define CONTROL_RX_BATCH          8
-#define CONTROL_HOST_QUEUE_LEN    64
-#define CONTROL_DRAIN_BATCHES     16 // Bounds the drain loops when results keep coming
+#define CONTROL_HOST_QUEUE_LEN    512
+#define CONTROL_DRAIN_BATCHES     32 // Bounds the drain loops when results keep coming
 #define CONTROL_CONFIG_FIELDS_MAX 5
 #define CONTROL_PSK_HEX_LEN       64
 
@@ -97,19 +98,14 @@ static uint32_t s_scan_request_id;
 static uint64_t s_scan_deadline_us;
 static uint64_t s_last_status_us;
 static bool s_link_open;
+static uint64_t s_pps_last_us;
+static uint32_t s_pps_last_total;
+static uint32_t s_pps_current;
 
 
 /*
  * Helpers
  */
-
-static uint16_t control_be16(const uint8_t* bytes) {
-	return (uint16_t)(((uint16_t)bytes[0] << 8) | bytes[1]);
-}
-
-static uint32_t control_be32(const uint8_t* bytes) {
-	return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) | ((uint32_t)bytes[2] << 8) | bytes[3];
-}
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
 static bool control_sync_init(void) {
@@ -266,9 +262,44 @@ static void control_reset_state(void) {
 	s_scan_deadline_us = 0;
 	s_last_status_us = 0;
 	s_link_open = false;
+	s_pps_last_us = 0;
+	s_pps_last_total = 0;
+	s_pps_current = 0;
 
 	control_host_queue_reset();
 	(void)control_rx_dropped_reset();
+}
+
+// Samples actual TX completion rate over ~250ms windows. This follows the scan
+// counter rather than the requested throttler target, so unlimited scans and
+// scans slowing down under Wi-Fi backpressure are represented accurately.
+static void control_pps_sample(void) {
+	scan_state_t* scan = scan_get();
+	const uint64_t now = (uint64_t)esp_timer_get_time();
+	const uint32_t total = scan->tx_stat_total;
+
+	if (s_phase != ScanPhase_SCAN_PHASE_RUNNING) {
+		s_pps_last_us = now;
+		s_pps_last_total = total;
+		s_pps_current = 0;
+		return;
+	}
+
+	if (s_pps_last_us == 0) {
+		s_pps_last_us = now;
+		s_pps_last_total = total;
+		s_pps_current = 0;
+		return;
+	}
+
+	const uint64_t elapsed = now - s_pps_last_us;
+
+	if (elapsed >= 250000ULL) {
+		const uint32_t delta = total - s_pps_last_total;
+		s_pps_current = (uint32_t)(((uint64_t)delta * 1000000ULL) / elapsed);
+		s_pps_last_us = now;
+		s_pps_last_total = total;
+	}
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
@@ -332,7 +363,8 @@ static void control_fill_scan_response(
 
 	response->scan_route_type = route;
 	response->scan_proto_type = proto;
-	response->throttler_rate = scan->throttler_rate;
+	// ScanResponse.throttler_rate is the measured current rate, not the
+	// requested ScanRequest.throttler_rate target.
 
 	// Single aligned loads: the counters still wrap at 32 bits, the message does not
 	response->tx_stat_total = scan->tx_stat_total;
@@ -345,6 +377,7 @@ static void control_fill_scan_response(
 
 	response->phase = phase;
 	response->final_batch = final_batch;
+	response->throttler_rate = phase == ScanPhase_SCAN_PHASE_RUNNING ? s_pps_current : 0;
 }
 
 static bool control_tx_report(uint32_t request_id, ScanPhase phase, bool final_batch) {
@@ -602,8 +635,8 @@ static ErrorType control_parse_ranges(const ScanRequest* request) {
 		if (range->first.size != sizeof(uint32_t) || range->last.size != sizeof(uint32_t))
 			return ErrorType_ERROR_SCAN_INVALID_REQUEST;
 
-		s_address_specs[idx].first = control_be32(range->first.bytes);
-		s_address_specs[idx].last = control_be32(range->last.bytes);
+		s_address_specs[idx].first = crypto_rd32be(range->first.bytes);
+		s_address_specs[idx].last = crypto_rd32be(range->last.bytes);
 
 		if (s_address_specs[idx].first > s_address_specs[idx].last)
 			return ErrorType_ERROR_SCAN_INVALID_REQUEST;
@@ -616,8 +649,8 @@ static ErrorType control_parse_ranges(const ScanRequest* request) {
 		if (range->first.size != sizeof(uint16_t) || range->last.size != sizeof(uint16_t))
 			return ErrorType_ERROR_SCAN_INVALID_REQUEST;
 
-		s_port_specs[idx].first = control_be16(range->first.bytes);
-		s_port_specs[idx].last = control_be16(range->last.bytes);
+		s_port_specs[idx].first = crypto_rd16be(range->first.bytes);
+		s_port_specs[idx].last = crypto_rd16be(range->last.bytes);
 
 		if (s_port_specs[idx].first > s_port_specs[idx].last)
 			return ErrorType_ERROR_SCAN_INVALID_REQUEST;
@@ -663,10 +696,9 @@ static ErrorType control_apply_scan(const ScanRequest* request) {
 	}
 
 	scanner_set_throttler_rate(request->throttler_rate);
-	scanner_start();
-
-	if (!scan_running()) {
+	if (!scanner_start()) {
 		ESP_LOGE(LOG_TAG, "The scan engine refused to start");
+		scanner_stop();
 		scanner_set_throttler_rate(0);
 		return ErrorType_ERROR_SCAN_INTERNAL;
 	}
@@ -688,6 +720,9 @@ static void control_handle_scan_request(const ScanRequest* request, uint32_t req
 	s_scan_proto = ScanProtoType_SCAN_TCP_SCAN;
 	s_phase = ScanPhase_SCAN_PHASE_RUNNING;
 	s_scan_request_id = request_id;
+	s_pps_last_us = 0;
+	s_pps_last_total = 0;
+	s_pps_current = 0;
 	s_last_status_us = (uint64_t)esp_timer_get_time();
 	s_scan_deadline_us = request->duration_ms != 0
 							 ? s_last_status_us + ((uint64_t)request->duration_ms * 1000ULL)
@@ -728,6 +763,7 @@ static void control_handle_scan_stop(const ScanCancel* stop, uint32_t request_id
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
 	s_scan_request_id = 0;
 	scanner_set_throttler_rate(0);
+	s_pps_current = 0;
 
 	ESP_LOGI(LOG_TAG, "Scan stopped by request %u", (unsigned)request_id);
 }
@@ -795,6 +831,7 @@ static void control_finish_scan(void) {
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
 	s_scan_request_id = 0;
 	scanner_set_throttler_rate(0);
+	s_pps_current = 0;
 
 	ESP_LOGI(LOG_TAG, "Scan %u finished", (unsigned)request_id);
 }
@@ -816,6 +853,7 @@ static void control_reset_for_link_loss(void) {
 	s_scan_deadline_us = 0;
 	s_last_status_us = 0;
 	s_link_open = false;
+	s_pps_current = 0;
 
 	// Messages queued by the old session must not be applied to the next one
 	if (s_rx_queue != NULL)
@@ -859,6 +897,7 @@ static void control_drain_host_entries(uint64_t now) {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
 static void control_tick(void) {
 	uint64_t now = (uint64_t)esp_timer_get_time();
+	control_pps_sample();
 
 	if (s_phase == ScanPhase_SCAN_PHASE_RUNNING && s_scan_deadline_us != 0 && now >= s_scan_deadline_us) {
 		ESP_LOGI(LOG_TAG, "Scan %u reached its deadline", (unsigned)s_scan_request_id);
@@ -1076,14 +1115,16 @@ bool control_loop_start(const comms_channel_config_t* config) {
 
 	s_task_alive = true;
 
-	if (xTaskCreate(
-			control_task,
-			"control_loop",
-			CONTROL_TASK_STACK,
-			NULL,
-			CONTROL_TASK_PRIO,
-			&s_task
-		) != pdPASS) {
+	const BaseType_t task_created = xTaskCreate(
+		control_task,
+		"control_loop",
+		CONTROL_TASK_STACK,
+		NULL,
+		CONTROL_TASK_PRIO,
+		&s_task
+	);
+
+	if (task_created != pdPASS) {
 		ESP_LOGE(LOG_TAG, "No memory for the control loop task");
 		s_task_alive = false;
 		s_task = NULL;
@@ -1174,4 +1215,8 @@ void control_loop_tx_host_entry(const HostEntry* host_entry) {
 
 	control_host_queue_push(host_entry);
 	control_wake();
+}
+
+bool control_loop_host_queue_has_room(void) {
+	return control_host_queue_len() < ((CONTROL_HOST_QUEUE_LEN * 3u) / 4u);
 }

@@ -18,12 +18,12 @@
 
 #define IP_TCP_TASK_STACK         6144 // The receive callback runs here, decode paths included
 #define IP_TCP_TASK_PRIO          3
-#define IP_TCP_CONNECT_TIMEOUT_MS 10000
-#define IP_TCP_TX_TIMEOUT_MS      5000
-#define IP_TCP_FRAME_TIMEOUT_MS   5000
+#define IP_TCP_CONNECT_TIMEOUT_MS 20000
+#define IP_TCP_TX_TIMEOUT_MS      15000
+#define IP_TCP_FRAME_TIMEOUT_MS   10000
 #define IP_TCP_RETRY_DELAY_MS     1000
 #define IP_TCP_STOP_TIMEOUT_MS    3000
-#define IP_TCP_LOCK_TIMEOUT_MS    1000
+#define IP_TCP_LOCK_TIMEOUT_MS    3000
 #define IP_TCP_ADDR_TEXT_SIZE     48
 
 #define IP_TCP_EV_CONNECTED _SCN_BIT(0)

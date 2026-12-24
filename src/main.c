@@ -2,6 +2,8 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <arpa/inet.h>
+#include <lwip/opt.h>
 #include <netif/ethernet.h>
 #include <string.h>
 #include <freertos/FreeRTOS.h>
@@ -71,6 +73,143 @@ static int hex_nibble(char digit) {
 	return -1;
 }
 
+static bool comms_host_is_valid(const char* text) {
+	unsigned char storage[16];
+
+	if (text == NULL)
+		return false;
+
+	if (inet_pton(AF_INET, text, storage) == 1)
+		return true;
+
+#if LWIP_IPV6
+	if (inet_pton(AF_INET6, text, storage) == 1)
+		return true;
+#endif
+
+	return false;
+}
+
+static bool comms_port_is_valid(const char* text) {
+	if (text == NULL || text[0] == '\0')
+		return false;
+
+	unsigned long port = 0;
+
+	for (const char* cursor = text; *cursor != '\0'; cursor++) {
+		if (*cursor < '0' || *cursor > '9')
+			return false;
+
+		port = (port * 10) + (unsigned long)(*cursor - '0');
+
+		if (port > 65535)
+			return false;
+	}
+
+	return port >= 1;
+}
+
+static bool comms_key_is_valid(const char* text) {
+	if (text == NULL || strlen(text) != (ENCAP_KEY_SIZE * 2))
+		return false;
+
+	for (size_t idx = 0; idx < ENCAP_KEY_SIZE * 2; idx++) {
+		if (hex_nibble(text[idx]) < 0)
+			return false;
+	}
+
+	return true;
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
+static char* prompt_valid_config_str(cfg_kv_list_t key, bool (*is_valid)(const char*)) {
+	const char* key_name = configs_kv_name(key);
+
+	while (true) {
+		char* value = prompt_config_str(key);
+		if (value == NULL)
+			return NULL;
+
+		if (is_valid(value))
+			return value;
+
+		ESP_LOGE(LOG_TAG, "Invalid value for %s, please try again", key_name);
+		configs_free(value);
+	}
+}
+
+// Gets a required config value, prompting over UART until a valid value is
+// stored. Used for the initial setup of the control channel settings.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
+static char* config_required_prompt(cfg_kv_list_t key, bool (*is_valid)(const char*)) {
+	const char* key_name = configs_kv_name(key);
+	char* value = configs_str_get(key);
+
+	if (value != NULL) {
+		if (is_valid(value))
+			return value;
+
+		ESP_LOGE(LOG_TAG, "Stored %s is invalid, please set it again", key_name);
+		configs_free(value);
+	}
+	else {
+		ESP_LOGW(LOG_TAG, "%s is not configured, please set it over UART", key_name);
+	}
+
+	return prompt_valid_config_str(key, is_valid);
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
+static void reconfigure_config_menu(void) {
+	char choice[16];
+
+	for (;;) {
+		uart_printf(
+			"\nReconfigure:\n"
+			"  1) Wi-Fi SSID\n"
+			"  2) Wi-Fi password\n"
+			"  3) Control host address\n"
+			"  4) Control host port\n"
+			"  5) Pre-shared key\n"
+			"  6) All\n"
+			"  0) Done\n"
+			"Choice: "
+		);
+
+		if (uart_read_line_echo(choice, sizeof(choice), 240 * 1000) == 0)
+			return;
+
+		const char selected = choice[0];
+
+		if (selected == '0')
+			return;
+
+		if (selected == '1' || selected == '6') {
+			char* value = prompt_config_str(CFG_KV_LIST_HOST_WIFI_SSID);
+			configs_free(value);
+		}
+		if (selected == '2' || selected == '6') {
+			char* value = prompt_config_str(CFG_KV_LIST_HOST_WIFI_PASS);
+			configs_free(value);
+		}
+		if (selected == '3' || selected == '6') {
+			char* value = prompt_valid_config_str(CFG_KV_LIST_COMMS_HOST_ADDR, comms_host_is_valid);
+			configs_free(value);
+		}
+		if (selected == '4' || selected == '6') {
+			char* value = prompt_valid_config_str(CFG_KV_LIST_COMMS_HOST_PORT, comms_port_is_valid);
+			configs_free(value);
+		}
+		if (selected == '5' || selected == '6') {
+			char* value = prompt_valid_config_str(CFG_KV_LIST_COMMS_HOST_KEY, comms_key_is_valid);
+			configs_free(value);
+		}
+
+		if (selected < '0' || selected > '6' || selected == '0')
+			ESP_LOGE(LOG_TAG, "Invalid choice, enter 0..6");
+	}
+}
+
 static bool hex_decode(const char* text, uint8_t* data, size_t data_size) {
 	if (text == NULL || data == NULL || strlen(text) != (data_size * 2))
 		return false;
@@ -107,6 +246,15 @@ void app_main(void) {
 		return;
 	}
 
+	// Always allow the operator to reconfigure any NVS value, even when the
+	// stored Wi-Fi settings are already valid. No answer means "continue".
+	uart_printf("Would you like to change settings? [y/n]: ");
+	const int reconfig = uart_prompt_yesno(10000);
+	if (reconfig == 1)
+		reconfigure_config_menu();
+	else if (reconfig == -1)
+		uart_printf("\n");
+
 	char* host_wifi_ssid_str = config_str_or_prompt(CFG_KV_LIST_HOST_WIFI_SSID);
 	char* host_wifi_pass_str = config_str_or_prompt(CFG_KV_LIST_HOST_WIFI_PASS);
 	if (host_wifi_ssid_str == NULL || host_wifi_pass_str == NULL) {
@@ -118,14 +266,16 @@ void app_main(void) {
 	}
 
 	while (!wifi_init_sta(host_wifi_ssid_str, host_wifi_pass_str, 3)) {
-		uart_printf("Would you like to reset Wi-Fi configs? y/n: ");
+		uart_printf("Would you like to change settings? [y/n]: ");
 		int result = uart_prompt_yesno(10000);
 		if (result == 1) {
+			reconfigure_config_menu();
+
 			configs_free(host_wifi_ssid_str);
 			configs_free(host_wifi_pass_str);
 
-			host_wifi_ssid_str = prompt_config_str(CFG_KV_LIST_HOST_WIFI_SSID);
-			host_wifi_pass_str = prompt_config_str(CFG_KV_LIST_HOST_WIFI_PASS);
+			host_wifi_ssid_str = config_str_or_prompt(CFG_KV_LIST_HOST_WIFI_SSID);
+			host_wifi_pass_str = config_str_or_prompt(CFG_KV_LIST_HOST_WIFI_PASS);
 			if (host_wifi_ssid_str == NULL || host_wifi_pass_str == NULL)
 				break;
 		}
@@ -133,52 +283,27 @@ void app_main(void) {
 			break;
 	}
 
-	// The control channel is the only scan path. Fail closed on a missing or
-	// partial configuration rather than silently running unencrypted.
-	bool comms_configured = false;
-	char* comms_host = NULL;
-	char* comms_port_text = NULL;
-	char* comms_key_text = NULL;
+	// The control channel is the only scan path. Prompt for every missing or
+	// invalid setting so a fresh device can be provisioned over UART.
+	char* comms_host = config_required_prompt(CFG_KV_LIST_COMMS_HOST_ADDR, comms_host_is_valid);
+	char* comms_port_text = config_required_prompt(CFG_KV_LIST_COMMS_HOST_PORT, comms_port_is_valid);
+	char* comms_key_text = config_required_prompt(CFG_KV_LIST_COMMS_HOST_KEY, comms_key_is_valid);
 	uint8_t comms_key[ENCAP_KEY_SIZE] = {0};
 	uint16_t comms_port = 0;
 
-	comms_host = configs_str_get(CFG_KV_LIST_COMMS_HOST_ADDR);
-	if (comms_host == NULL) {
-		ESP_LOGE(LOG_TAG, "No control channel provisioned");
+	if (comms_host == NULL || comms_port_text == NULL || comms_key_text == NULL) {
+		ESP_LOGE(LOG_TAG, "Unable to load control channel configuration");
+		configs_free(comms_host);
+		configs_free(comms_port_text);
+		configs_free(comms_key_text);
+		configs_free(host_wifi_ssid_str);
+		configs_free(host_wifi_pass_str);
+		configs_db_close(cfg_db);
+		return;
 	}
-	else if ((comms_port_text = configs_str_get(CFG_KV_LIST_COMMS_HOST_PORT)) == NULL) {
-		ESP_LOGE(
-			LOG_TAG,
-			"%s is set but %s is not, control channel disabled",
-			configs_kv_name(CFG_KV_LIST_COMMS_HOST_ADDR),
-			configs_kv_name(CFG_KV_LIST_COMMS_HOST_PORT)
-		);
-	}
-	else if ((comms_key_text = configs_str_get(CFG_KV_LIST_COMMS_HOST_KEY)) == NULL ||
-			 !hex_decode(comms_key_text, comms_key, sizeof(comms_key))) {
-		ESP_LOGE(
-			LOG_TAG,
-			"%s is missing or not %u hex characters, control channel disabled",
-			configs_kv_name(CFG_KV_LIST_COMMS_HOST_KEY),
-			(unsigned)(ENCAP_KEY_SIZE * 2)
-		);
-	}
-	else {
-		const unsigned long parsed_port = strtoul(comms_port_text, NULL, 10);
 
-		if (parsed_port == 0 || parsed_port > 65535) {
-			ESP_LOGE(
-				LOG_TAG,
-				"%s \"%s\" is not a port, control channel disabled",
-				configs_kv_name(CFG_KV_LIST_COMMS_HOST_PORT),
-				comms_port_text
-			);
-		}
-		else {
-			comms_port = (uint16_t)parsed_port;
-			comms_configured = true;
-		}
-	}
+	comms_port = (uint16_t)strtoul(comms_port_text, NULL, 10);
+	hex_decode(comms_key_text, comms_key, sizeof(comms_key));
 
 	configs_db_close(cfg_db);
 
@@ -187,12 +312,6 @@ void app_main(void) {
 
 	configs_free(host_wifi_ssid_str);
 	configs_free(host_wifi_pass_str);
-
-	if (!comms_configured) {
-		ESP_LOGE(LOG_TAG, "Control channel is not configured, refusing to start a standalone scan");
-		configs_free(comms_host);
-		return;
-	}
 
 
 	esp_netif_t* curr_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");

@@ -12,6 +12,7 @@
 		"NOLINTBEGIN",
 		"NOLINTEND",
 		"NOLINTNEXTLINE",
+		"RECONFIG",
 		"xchacha",
 		"xorshift"
 	]

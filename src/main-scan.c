@@ -20,10 +20,11 @@
 
 #define SCAN_TX_TASK_STACK   4096
 #define SCAN_TX_TASK_PRIO    4
-#define SCAN_RX_QUEUE_LEN    16
+#define SCAN_RX_QUEUE_LEN    64
 #define SCAN_RX_TASK_STACK   4096
 #define SCAN_RX_TASK_PRIO    5
 #define SCAN_STOP_TIMEOUT_MS 2000
+#define SCAN_RX_DRAIN_MS     500
 
 static scan_state_t s_state;
 static QueueHandle_t s_rx_queue;
@@ -166,24 +167,6 @@ static void scanner_rx_worker(void* task_param) {
 
 		const uint16_t tcp_flags = TCP_DECODE_FLAGS(ntohs(tcp_hdr->hdrsize_and_flags));
 
-		uint32_t src_addr = ntohl(ipv4_hdr->src_addr.u32);
-		uint16_t src_port = ntohs(tcp_hdr->src_port);
-
-		const char* state = "UNKNOWN";
-
-		if (tcp_flags & TCP_FG_RST)
-			state = "CLOSED";
-		else if (tcp_flags & TCP_FG_SYN)
-			state = "OPEN";
-
-		ESP_LOGI(
-			LOG_TAG,
-			"[%s] Address: " IPV4FMT_STR " port: %hu",
-			state,
-			IPV4FMT_U32(src_addr),
-			src_port
-		);
-
 		// Same classification, on the wire. The protocol layer owns the queue and
 		// drops entries instead of blocking the RX worker.
 		HostEntry host_entry = HostEntry_init_zero;
@@ -249,23 +232,28 @@ static void scanner_kill_rx_worker() {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
 static esp_err_t enqueue_tx_frame(struct pbuf* frame_buf) {
 	size_t attempts = 0;
-retry:
-	attempts++;
-	esp_err_t err = esp_wifi_internal_tx(WIFI_IF_STA, frame_buf->payload, frame_buf->len);
 
-	if (err == ESP_ERR_NO_MEM && attempts < 8) {
-		vTaskDelay(2);
-		goto retry;
+	while (true) {
+		if (s_tx_halt_signal)
+			return ESP_ERR_INVALID_STATE;
+
+		attempts++;
+		const esp_err_t err = esp_wifi_internal_tx(WIFI_IF_STA, frame_buf->payload, frame_buf->len);
+
+		if (err == ESP_OK) {
+			if (attempts > 4)
+				ESP_LOGI(LOG_TAG, "esp_wifi_internal_tx worked after %u attempts", (unsigned)attempts);
+
+			return ESP_OK;
+		}
+
+		if (s_tx_halt_signal)
+			return ESP_ERR_INVALID_STATE;
+
+		s_state.tx_stat_failure++;
+
+		vTaskDelay(pdMS_TO_TICKS(attempts));
 	}
-	else if (err != ESP_OK) {
-		ESP_LOGE(LOG_TAG, "esp_wifi_internal_tx failed: %s", esp_err_to_name(err));
-		return err;
-	}
-
-	if (attempts > 4)
-		ESP_LOGI(LOG_TAG, "esp_wifi_internal_tx worked after %u attempts", attempts);
-
-	return ESP_OK;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
@@ -279,7 +267,6 @@ void scanner_tx_worker(void* task_param) {
 	const uint32_t port_count = s_state.port_range.port_count;
 	const uint32_t throttler_rate = s_state.throttler_rate;
 	size_t throttler_batch = 0;
-	uint32_t tx_fail = 0;
 	uint32_t sent = 0;
 	struct pbuf* frame_buf = NULL;
 	const uint8_t* const dst_mac = s_state.eth_dst.bytes;
@@ -372,6 +359,18 @@ void scanner_tx_worker(void* task_param) {
 		uint32_t xorshift32_state = xorwow(&g_xorwow_state);
 
 		for (uint32_t addr_idx = 0; addr_idx < address_count; addr_idx++) {
+			if (s_tx_halt_signal)
+				goto _done;
+
+			// Pause the scan when results are piling up faster than the control
+			// link can deliver them instead of overflowing the host queue.
+			while (!control_loop_host_queue_has_room()) {
+				if (s_tx_halt_signal)
+					goto _done;
+
+				vTaskDelay(pdMS_TO_TICKS(10));
+			}
+
 			if (throttler_rate != 0) {
 				if (s_tx_halt_signal)
 					goto _done;
@@ -385,7 +384,10 @@ void scanner_tx_worker(void* task_param) {
 				throttler_batch--;
 			}
 
-			uint32_t dst_addr = blackrock32_shuffle(&br32_address, addr_idx);
+			uint32_t dst_addr = ipv4range_select(
+				&s_state.ip_range.v4,
+				blackrock32_shuffle(&br32_address, addr_idx)
+			);
 
 			ipv4_hdr->checksum = 0x0000;
 			ipv4_hdr->dst_addr.u32 = htonl(dst_addr);
@@ -404,12 +406,14 @@ void scanner_tx_worker(void* task_param) {
 			checksum = internet_checksum_process(tcp_hdr, sizeof(tcp_hdr_t), checksum);
 			tcp_hdr->checksum = internet_checksum_finalize(checksum);
 
-			tx_fail = enqueue_tx_frame(frame_buf) == ESP_OK ? 0 : tx_fail + 1;
+			const esp_err_t tx_result = enqueue_tx_frame(frame_buf);
 
-			if (tx_fail > 256)
+			if (tx_result != ESP_OK)
 				goto _done;
 
-			if ((++sent & 0x1FF) == 0) {
+			s_state.tx_stat_total++;
+
+			if ((++sent & 0x3FF) == 0) {
 				ESP_LOGI(
 					LOG_TAG,
 					"rx_total=%u rx_forwarded=%u rx_discarded=%u rx_failures=%u",
@@ -518,17 +522,17 @@ scan_state_t* scan_get(void) {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*
-void scanner_start(void) {
+bool scanner_start(void) {
 	BaseType_t x_returned;
 
 	if (s_rx_queue == NULL) {
 		ESP_LOGE(LOG_TAG, "scanner_start() before scan_l2_hook_init()");
-		return;
+		return false;
 	}
 
 	if (s_rx_running || s_tx_running) {
 		ESP_LOGW(LOG_TAG, "Scan already running, stop it prior to calling scanner_start()");
-		return;
+		return false;
 	}
 
 	// Drain possibly stale semaphores
@@ -536,6 +540,14 @@ void scanner_start(void) {
 	xSemaphoreTake(s_tx_task_halted, 0);
 
 	s_state.start_time = xTaskGetTickCount();
+	s_state.stop_time = pdMS_TO_TICKS(SCAN_RX_DRAIN_MS);
+	s_state.tx_stat_total = 0;
+	s_state.tx_stat_failure = 0;
+	s_state.rx_stat_total = 0;
+	s_state.rx_stat_captured = 0;
+	s_state.rx_stat_forwarded = 0;
+	s_state.rx_stat_discarded = 0;
+	s_state.rx_stat_failures = 0;
 
 	s_rx_running = true;
 	x_returned = xTaskCreate(
@@ -549,7 +561,7 @@ void scanner_start(void) {
 	if (x_returned != pdPASS) {
 		s_rx_running = false;
 		ESP_LOGE(LOG_TAG, "No memory for the RX task");
-		return;
+		return false;
 	}
 
 
@@ -566,8 +578,10 @@ void scanner_start(void) {
 		s_tx_running = false;
 		ESP_LOGE(LOG_TAG, "No memory for the TX task");
 		scanner_kill_rx_worker();
-		return;
+		return false;
 	}
+
+	return true;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) ESP_LOG*

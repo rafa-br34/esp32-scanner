@@ -109,6 +109,12 @@ static CRYPTO_ALWAYS_INLINE void crypto_wr64le(uint8_t* ptr, uint64_t val) {
 //
 
 //
+//
+// rd16be
+static CRYPTO_ALWAYS_INLINE uint16_t crypto_rd16be(const uint8_t* ptr) {
+	return (uint16_t)(((uint16_t)ptr[0] << 8) | (uint16_t)ptr[1]);
+}
+//
 // rd32be
 static CRYPTO_ALWAYS_INLINE uint32_t crypto_rd32be(const uint8_t* ptr) {
 	return ((uint32_t)ptr[0] << 24) | ((uint32_t)ptr[1] << 16) | ((uint32_t)ptr[2] << 8) | (uint32_t)ptr[3];

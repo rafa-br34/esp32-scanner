@@ -13,7 +13,7 @@ ValueRange.last              max_size:16
 HostEntry.host_addr          max_size:16
 HostEntry.host_port          max_size:2
 
-ScanResponse.host_entries    max_count:16
+ScanResponse.host_entries    max_count:64
 
 ConfigRequest.wifi_sta_ssid   max_size:33
 ConfigRequest.wifi_sta_pass   max_size:65
