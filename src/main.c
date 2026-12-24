@@ -17,6 +17,7 @@
 #include "crypto-internet-checksum.h"
 #include "crypto-xorshift.h"
 #include "ctrl-config.h"
+#include "ctrl-status.h"
 #include "dev-led.h"
 #include "dev-nvs.h"
 #include "dev-wifi.h"
@@ -43,6 +44,7 @@ static char* prompt_config_str(cfg_kv_list_t key) {
 		return NULL;
 	}
 
+	status_curr_set(CTRL_STATUS_SYS_RECONFIG);
 	uart_printf("Set %s: ", key_name);
 	uart_read_line_echo(new_str, max_size + 1, 0);
 
@@ -162,6 +164,7 @@ static char* config_required_prompt(cfg_kv_list_t key, bool (*is_valid)(const ch
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
 static void reconfigure_config_menu(void) {
 	char choice[16];
+	status_curr_set(CTRL_STATUS_SYS_RECONFIG);
 
 	for (;;) {
 		uart_printf(
@@ -231,8 +234,7 @@ static bool hex_decode(const char* text, uint8_t* data, size_t data_size) {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) - ESP_LOG* expands into deeply nested blocks
 void app_main(void) {
 	led_init();
-	led_rgb_set_color(led_scale_rgb(32, 32, 0));
-	led_static_set_state(128);
+	status_curr_set(CTRL_STATUS_SYS_INIT);
 
 	uart_init();
 	nvs_init();
@@ -265,6 +267,8 @@ void app_main(void) {
 		return;
 	}
 
+	status_curr_set(CTRL_STATUS_SYS_INIT);
+
 	while (!wifi_init_sta(host_wifi_ssid_str, host_wifi_pass_str, 3)) {
 		uart_printf("Would you like to change settings? [y/n]: ");
 		int result = uart_prompt_yesno(10000);
@@ -278,6 +282,7 @@ void app_main(void) {
 			host_wifi_pass_str = config_str_or_prompt(CFG_KV_LIST_HOST_WIFI_PASS);
 			if (host_wifi_ssid_str == NULL || host_wifi_pass_str == NULL)
 				break;
+			status_curr_set(CTRL_STATUS_SYS_INIT);
 		}
 		else if (result == 0)
 			break;

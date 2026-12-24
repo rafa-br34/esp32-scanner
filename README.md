@@ -77,23 +77,20 @@ It is of course, also possible to add an external LED if desired.
 
 ### Addressable LEDs
 
-The following list defines the meaning for LED behavior:
-
-| Behavior                          |        Meaning                           |
-|-----------------------------------|------------------------------------------|
-| Constant red                      | Config/network failure, needs re-config. |
-| Constant green                    | Operational, waiting tasks.              |
-| Blue, evolving brightness         | Operational, scan ongoing.               |
+| Behavior | Meaning |
+|---|---|
+| Dim green | Initializing / waiting for Wi-Fi |
+| Orange | Reconfiguring settings over UART |
+| Dim green | Operational, idle |
+| Bright red | Failed to connect |
+| Green | Scan ongoing |
+| Amber flash | Scan response received; falls back to scan ongoing after 50 ms |
 
 ### Static LEDs
 
-The following list defines the meaning for LED behavior:
-
-| Behavior                          |        Meaning                           |
-|-----------------------------------|------------------------------------------|
-| Off w/10ms pulses every second    | Config/network failure, needs re-config. |
-| 1 blinks/sec, 50% brightness      | Operational, waiting tasks.              |
-| 4 blinks/sec, evolving brightness | Operational, scan ongoing.               |
+The single static LED uses brightness levels for the same states: 32 (init),
+48 (reconfigure), 16 (idle), 100 (scan ongoing), 250 (scan RX flash), and
+200 (failed to connect).
 
 ## Communication protocol
 

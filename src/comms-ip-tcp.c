@@ -1,4 +1,5 @@
 #include "comms-ip-tcp.h"
+#include "ctrl-status.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -578,8 +579,12 @@ static void ip_tcp_conn_task(void* task_param) {
 	while (state->conn_enable) {
 		state->drop_requested = false;
 
-		if (ip_tcp_connect_once(state))
+		if (ip_tcp_connect_once(state)) {
 			ip_tcp_rx_loop(state);
+		}
+		else {
+			status_curr_set(CTRL_STATUS_SYS_CONN_FAILED);
+		}
 
 		ip_tcp_link_teardown(state);
 

@@ -4,6 +4,7 @@
 #include "ctrl-config.h"
 #include "ctrl-ipv4range.h"
 #include "ctrl-portrange.h"
+#include "ctrl-status.h"
 #include "main-scan.h"
 
 #include <stdbool.h>
@@ -256,6 +257,7 @@ static uint64_t control_host_queue_dropped_reset(void) {
 
 static void control_reset_state(void) {
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
+	status_curr_set(CTRL_STATUS_SYS_IDLE);
 	s_scan_route = ScanRouteType_SCAN_ROUTE_IPV4;
 	s_scan_proto = ScanProtoType_SCAN_TCP_SCAN;
 	s_scan_request_id = 0;
@@ -719,6 +721,7 @@ static void control_handle_scan_request(const ScanRequest* request, uint32_t req
 	s_scan_route = ScanRouteType_SCAN_ROUTE_IPV4;
 	s_scan_proto = ScanProtoType_SCAN_TCP_SCAN;
 	s_phase = ScanPhase_SCAN_PHASE_RUNNING;
+	status_curr_set(CTRL_STATUS_SCAN_ONGOING);
 	s_scan_request_id = request_id;
 	s_pps_last_us = 0;
 	s_pps_last_total = 0;
@@ -761,6 +764,7 @@ static void control_handle_scan_stop(const ScanCancel* stop, uint32_t request_id
 	}
 
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
+	status_curr_set(CTRL_STATUS_SYS_IDLE);
 	s_scan_request_id = 0;
 	scanner_set_throttler_rate(0);
 	s_pps_current = 0;
@@ -829,6 +833,7 @@ static void control_finish_scan(void) {
 	control_tx_final(request_id);
 
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
+	status_curr_set(CTRL_STATUS_SYS_IDLE);
 	s_scan_request_id = 0;
 	scanner_set_throttler_rate(0);
 	s_pps_current = 0;
@@ -846,6 +851,7 @@ static void control_reset_for_link_loss(void) {
 	control_host_queue_clear();
 
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
+	status_curr_set(CTRL_STATUS_SYS_IDLE);
 	s_scan_route = ScanRouteType_SCAN_ROUTE_IPV4;
 	s_scan_proto = ScanProtoType_SCAN_TCP_SCAN;
 	s_scan_request_id = 0;
@@ -871,6 +877,7 @@ static void control_poll_link(void) {
 		// Announce the current state promptly on a fresh session
 		s_link_open = true;
 		s_last_status_us = 0;
+		status_curr_set(CTRL_STATUS_SYS_IDLE);
 		ESP_LOGI(LOG_TAG, "Control channel open");
 	}
 	else {
@@ -1012,6 +1019,7 @@ static void control_task_cleanup(void) {
 	}
 
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
+	status_curr_set(CTRL_STATUS_SYS_IDLE);
 	s_scan_route = ScanRouteType_SCAN_ROUTE_IPV4;
 	s_scan_proto = ScanProtoType_SCAN_TCP_SCAN;
 	s_scan_request_id = 0;

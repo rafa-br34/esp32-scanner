@@ -84,12 +84,13 @@
 		#define LED_INTENSITY_HI 1u
 	#endif
 
-	#define LED_SCALE_COL_U32(v, i) (((uint32_t)(v) * LED_INTENSITY_LO + (i) / 2u) / (i))
-	#define LED_SCALE_COL(v, i)     (LED_SCALE_COL_U32(v, i) > 0xFFu ? 0xFFu : (uint8_t)LED_SCALE_COL_U32(v, i))
-	#define LED_SCALE_COL_R(v)      LED_SCALE_COL(v, LED_INTENSITY_R)
-	#define LED_SCALE_COL_G(v)      LED_SCALE_COL(v, LED_INTENSITY_G)
-	#define LED_SCALE_COL_B(v)      LED_SCALE_COL(v, LED_INTENSITY_B)
-	#define led_scale_rgb(r, g, b)  led_scale_r(r), led_scale_g(g), led_scale_b(b)
+	#define LED_SCALE_COL_U32(v, i)    (((uint32_t)(v) * LED_INTENSITY_LO + (i) / 2u) / (i))
+	#define LED_SCALE_COL(v, i)        (LED_SCALE_COL_U32(v, i) > 0xFFu ? 0xFFu : (uint8_t)LED_SCALE_COL_U32(v, i))
+	#define LED_SCALE_COL_R(v)         LED_SCALE_COL(v, LED_INTENSITY_R)
+	#define LED_SCALE_COL_G(v)         LED_SCALE_COL(v, LED_INTENSITY_G)
+	#define LED_SCALE_COL_B(v)         LED_SCALE_COL(v, LED_INTENSITY_B)
+	#define LED_SCALE_COL_RGB(r, g, b) LED_SCALE_COL_R(r), LED_SCALE_COL_G(g), LED_SCALE_COL_B(b)
+	#define led_scale_rgb(r, g, b)     led_scale_r(r), led_scale_g(g), led_scale_b(b)
 
 // These is mostly just here so clang-tidy doesn't complain about macro expansion
 static inline __attribute__((always_inline)) uint8_t led_scale_r(uint8_t r) { return LED_SCALE_COL_R(r); }
@@ -99,10 +100,11 @@ static inline __attribute__((always_inline)) uint8_t led_scale_b(uint8_t b) { re
 void led_init(void);
 void led_rgb_set_color(uint8_t r, uint8_t g, uint8_t b);
 void led_rgb_set_color_brightness(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness);
-void led_static_set_state(uint8_t brightness);
+void led_static_set_brightness(uint8_t brightness);
 void led_off(void);
 
 #else
+	#define LED_SCALE_COL_RGB(r, g, b)                   ((void)(r), (void)(g), (void)(b))
 	#define led_scale_r(r)                               ((void)r)
 	#define led_scale_g(g)                               ((void)g)
 	#define led_scale_b(b)                               ((void)b)
@@ -110,7 +112,7 @@ void led_off(void);
 	#define led_init()                                   ((void)0)
 	#define led_rgb_set_color(r, g, b)                   ((void)(r), (void)(g), (void)(b))
 	#define led_rgb_set_color_brightness(r, g, b, value) ((void)(r), (void)(g), (void)(b), (void)(value))
-	#define led_static_set_state(value)                  ((void)(value))
+	#define led_static_set_brightness(value)             ((void)(value))
 	#define led_off()                                    ((void)0)
 #endif
 

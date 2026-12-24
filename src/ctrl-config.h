@@ -27,7 +27,7 @@ typedef enum {
 	CFG_KV_LIST_COMMS_HOST_ADDR,
 	CFG_KV_LIST_COMMS_HOST_PORT,
 	CFG_KV_LIST_COMMS_HOST_KEY,
-	CFG_KV_LIST_COUNT,
+	__CFG_KV_LIST_COUNT, // NOLINT
 } cfg_kv_list_t;
 
 typedef struct cfg_db cfg_db_t;

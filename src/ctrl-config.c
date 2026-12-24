@@ -66,7 +66,7 @@ _Static_assert(
 	"every config database needs a descriptor"
 );
 _Static_assert(
-	sizeof(S_KV_TABLE) / sizeof(S_KV_TABLE[0]) == CFG_KV_LIST_COUNT,
+	sizeof(S_KV_TABLE) / sizeof(S_KV_TABLE[0]) == __CFG_KV_LIST_COUNT,
 	"every config key needs a descriptor"
 );
 
@@ -90,7 +90,7 @@ static const cfg_db_desc_t* db_descriptor(cfg_db_list_t db_list) {
 }
 
 static const cfg_kv_desc_t* kv_descriptor(cfg_kv_list_t key, cfg_type_t type) {
-	if ((unsigned)key >= CFG_KV_LIST_COUNT)
+	if ((unsigned)key >= __CFG_KV_LIST_COUNT)
 		return NULL;
 
 	const cfg_kv_desc_t* desc = &S_KV_TABLE[key];

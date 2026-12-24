@@ -1,4 +1,5 @@
 #include "dev-wifi.h"
+#include "ctrl-status.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -31,6 +32,7 @@ static eth_addr_t s_dst_mac_addr;
 static size_t s_retry_num;
 static size_t s_retry_max;
 static EventGroupHandle_t s_wifi_event_group;
+static bool s_wifi_ever_connected;
 static esp_netif_t* s_sta_netif;
 static bool s_wifi_initialized;
 static bool s_wifi_started;
@@ -44,7 +46,21 @@ static void event_handler(void* arg, esp_event_base_t event_base, int32_t event_
 		esp_wifi_connect();
 	}
 	else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
-		if (s_retry_num < s_retry_max) {
+		xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
+
+		if (s_wifi_ever_connected) {
+			// A live scan should not permanently kill the control channel if
+			// the AP disappears and comes back. Keep reconnecting forever once
+			// the network has worked at least once.
+			s_retry_num = 0;
+			xEventGroupClearBits(s_wifi_event_group, WIFI_FAIL_BIT);
+			status_curr_set(CTRL_STATUS_SYS_CONN_FAILED);
+			ESP_LOGW(LOG_TAG, "Wi-Fi disconnected, reconnecting");
+			const esp_err_t err = esp_wifi_connect();
+			if (err != ESP_OK)
+				ESP_LOGW(LOG_TAG, "esp_wifi_connect failed: %s", esp_err_to_name(err));
+		}
+		else if (s_retry_num < s_retry_max) {
 			esp_wifi_connect();
 			s_retry_num++;
 			ESP_LOGI(LOG_TAG, "Retrying to connect to the AP...");
@@ -57,7 +73,9 @@ static void event_handler(void* arg, esp_event_base_t event_base, int32_t event_
 	else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
 		ip_event_got_ip_t* event = (ip_event_got_ip_t*)event_data;
 		ESP_LOGI(LOG_TAG, "Got IPv4: " IPSTR, IP2STR(&event->ip_info.ip));
+		s_wifi_ever_connected = true;
 		s_retry_num = 0;
+		status_curr_set(CTRL_STATUS_SYS_INIT);
 		xEventGroupSetBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
 	}
 }
@@ -162,6 +180,7 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 
 	s_retry_num = 0;
 	s_retry_max = retries;
+	s_wifi_ever_connected = false;
 	xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
 
 	// 4. Configure STA credentials and mode
@@ -191,6 +210,9 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 		ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
 		ESP_ERROR_CHECK(esp_wifi_start());
 		s_wifi_started = true;
+		const esp_err_t ps_err = esp_wifi_set_ps(WIFI_PS_NONE);
+		if (ps_err != ESP_OK)
+			ESP_LOGW(LOG_TAG, "Unable to disable Wi-Fi power save: %s", esp_err_to_name(ps_err));
 		ESP_LOGI(LOG_TAG, "wifi_init_sta finished.");
 	}
 	else {
@@ -232,9 +254,11 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 	}
 	else if (bits & WIFI_FAIL_BIT) {
 		ESP_LOGI(LOG_TAG, "Failed to connect to SSID %s after %d retries", wifi_ssid, s_retry_max);
+		status_curr_set(CTRL_STATUS_SYS_CONN_FAILED);
 		return false;
 	}
 
+	status_curr_set(CTRL_STATUS_SYS_CONN_FAILED);
 	return false;
 }
 

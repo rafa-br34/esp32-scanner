@@ -1,6 +1,7 @@
 #include "main-scan.h"
 
 #include "main-control-loop.h"
+#include "ctrl-status.h"
 
 #include <stdbool.h>
 #include <string.h>
@@ -18,13 +19,14 @@
 #include <lwip/pbuf.h>
 #include <lwip/def.h>
 
-#define SCAN_TX_TASK_STACK   4096
-#define SCAN_TX_TASK_PRIO    4
-#define SCAN_RX_QUEUE_LEN    64
-#define SCAN_RX_TASK_STACK   4096
-#define SCAN_RX_TASK_PRIO    5
-#define SCAN_STOP_TIMEOUT_MS 2000
-#define SCAN_RX_DRAIN_MS     500
+#define SCAN_TX_TASK_STACK          4096
+#define SCAN_TX_TASK_PRIO           4
+#define SCAN_RX_QUEUE_LEN           64
+#define SCAN_RX_TASK_STACK          4096
+#define SCAN_RX_TASK_PRIO           5
+#define SCAN_STOP_TIMEOUT_MS        2000
+#define SCAN_RX_DRAIN_MS            500
+#define SCAN_RX_ACTIVITY_TIMEOUT_MS 50
 
 static scan_state_t s_state;
 static QueueHandle_t s_rx_queue;
@@ -155,8 +157,10 @@ static void scanner_rx_worker(void* task_param) {
 	struct pbuf* pkt_buf;
 
 	while (true) {
-		if (xQueueReceive(s_rx_queue, &pkt_buf, portMAX_DELAY) != pdTRUE)
+		if (xQueueReceive(s_rx_queue, &pkt_buf, pdMS_TO_TICKS(SCAN_RX_ACTIVITY_TIMEOUT_MS)) != pdTRUE) {
+			status_scan_rx_timeout();
 			continue;
+		}
 
 		if (pkt_buf == NULL)
 			goto _exit;
@@ -189,6 +193,7 @@ static void scanner_rx_worker(void* task_param) {
 		host_entry.elapsed_ms = (uint32_t)((xTaskGetTickCount() - s_state.start_time) * portTICK_PERIOD_MS);
 
 		control_loop_tx_host_entry(&host_entry);
+		status_scan_rx_notify();
 
 		pbuf_free(pkt_buf);
 	}
@@ -240,12 +245,8 @@ static esp_err_t enqueue_tx_frame(struct pbuf* frame_buf) {
 		attempts++;
 		const esp_err_t err = esp_wifi_internal_tx(WIFI_IF_STA, frame_buf->payload, frame_buf->len);
 
-		if (err == ESP_OK) {
-			if (attempts > 4)
-				ESP_LOGI(LOG_TAG, "esp_wifi_internal_tx worked after %u attempts", (unsigned)attempts);
-
+		if (err == ESP_OK)
 			return ESP_OK;
-		}
 
 		if (s_tx_halt_signal)
 			return ESP_ERR_INVALID_STATE;
@@ -416,7 +417,8 @@ void scanner_tx_worker(void* task_param) {
 			if ((++sent & 0x3FF) == 0) {
 				ESP_LOGI(
 					LOG_TAG,
-					"rx_total=%u rx_forwarded=%u rx_discarded=%u rx_failures=%u",
+					"tx_sent=%u rx_total=%u rx_forwarded=%u rx_discarded=%u rx_failures=%u",
+					sent,
 					s_state.rx_stat_total,
 					s_state.rx_stat_forwarded,
 					s_state.rx_stat_discarded,

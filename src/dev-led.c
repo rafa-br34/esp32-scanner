@@ -214,7 +214,7 @@ void led_rgb_set_color(uint8_t r, uint8_t g, uint8_t b) {
 	#endif
 }
 
-void led_static_set_state(uint8_t brightness) {
+void led_static_set_brightness(uint8_t brightness) {
 	#if LED_TYPE == LED_TYPE_STATIC
 	led_set_state(0, 0, 0, brightness);
 	#else
