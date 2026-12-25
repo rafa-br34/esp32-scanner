@@ -3,11 +3,15 @@
 [![CI](https://github.com/rafa-br34/esp32-scanner/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/rafa-br34/esp32-scanner/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/rafa-br34/esp32-scanner/branch/master/graph/badge.svg)](https://codecov.io/gh/rafa-br34/esp32-scanner)
 
+## Overview
+
+This project utilizes the ESP32 MCU to perform internet wide SYN scans. Being able to achieve ~3700 packets per second on the ESP32C6 without touching SoC MMIO registers or utilizing an external Ethernet board.
+
 ## Table of contents
 
 - [ESP32 Scanner](#esp32-scanner)
-  - [Table of contents](#table-of-contents)
   - [Overview](#overview)
+  - [Table of contents](#table-of-contents)
   - [Motivation](#motivation)
   - [Usage](#usage)
     - [Configuration](#configuration)
@@ -32,10 +36,6 @@
   - [Testing](#testing)
   - [Moving forward](#moving-forward)
   - [References](#references)
-
-## Overview
-
-This project utilizes the ESP32 MCU to perform internet wide SYN scans. Being able to achieve ~3700 packets per second on the ESP32C6 without touching SoC MMIO registers or utilizing an external Ethernet board.
 
 ## Motivation
 

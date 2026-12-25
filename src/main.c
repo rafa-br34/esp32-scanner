@@ -356,6 +356,6 @@ void app_main(void) {
 		return;
 	}
 
-	for (;;)
+	while (true)
 		vTaskDelay(pdMS_TO_TICKS(10000));
 }
