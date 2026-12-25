@@ -14,6 +14,8 @@
     - [Status LED](#status-led)
     - [Addressable LEDs](#addressable-leds)
     - [Static LEDs](#static-leds)
+  - [Scanner design](#scanner-design)
+    - [TX/RX Flow chart (integrated Wi-Fi)](#txrx-flow-chart-integrated-wi-fi)
   - [Communication protocol](#communication-protocol)
     - [Header format](#header-format)
     - [Mitigating initial nonce reuse](#mitigating-initial-nonce-reuse)
@@ -81,20 +83,26 @@ It is of course, also possible to add an external LED if desired.
 
 ### Addressable LEDs
 
-| Behavior | Meaning |
-|---|---|
-| Dim green | Initializing / waiting for Wi-Fi |
-| Orange | Reconfiguring settings over UART |
-| Dim green | Operational, idle |
-| Bright red | Failed to connect |
-| Green | Scan ongoing |
-| Amber flash | Scan response received; falls back to scan ongoing after 50 ms |
+| Behavior    | Meaning                          |
+|-------------|----------------------------------|
+| Yellow      | Initializing / waiting for Wi-Fi |
+| Orange      | Reconfiguring settings over UART |
+| Dim green   | Operational, idle                |
+| Bright red  | Failed to connect                |
+| Bright cyan | Scan ongoing                     |
+| Amber flash | Scan response received           |
 
 ### Static LEDs
 
 The single static LED uses brightness levels for the same states: 32 (init),
 48 (reconfigure), 16 (idle), 100 (scan ongoing), 250 (scan RX flash), and
 200 (failed to connect).
+
+## Scanner design
+
+### TX/RX Flow chart (integrated Wi-Fi)
+
+![The esp32-scanner stack](docs/esp32-scan-integrated-sta.drawio.png)
 
 ## Communication protocol
 
