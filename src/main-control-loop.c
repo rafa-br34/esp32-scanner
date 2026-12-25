@@ -99,6 +99,7 @@ static uint32_t s_scan_request_id;
 static uint64_t s_scan_deadline_us;
 static uint64_t s_last_status_us;
 static bool s_link_open;
+static bool s_link_wait_final;
 static uint64_t s_pps_last_us;
 static uint32_t s_pps_last_total;
 static uint32_t s_pps_current;
@@ -264,6 +265,7 @@ static void control_reset_state(void) {
 	s_scan_deadline_us = 0;
 	s_last_status_us = 0;
 	s_link_open = false;
+	s_link_wait_final = false;
 	s_pps_last_us = 0;
 	s_pps_last_total = 0;
 	s_pps_current = 0;
@@ -406,13 +408,28 @@ static bool control_tx_report(uint32_t request_id, ScanPhase phase, bool final_b
 
 // Flushes what is queued in DONE batches, then sends the marker that ends the
 // scan. Both the intermediate batches and the final marker echo request_id.
-static void control_tx_final(uint32_t request_id) {
+static bool control_tx_final(uint32_t request_id) {
 	for (size_t batch = 0; batch < CONTROL_DRAIN_BATCHES && control_host_queue_len() > 0; batch++) {
 		if (!control_tx_report(request_id, ScanPhase_SCAN_PHASE_DONE, false))
-			break; // A failed send leaves the entries queued; do not spin on it
+			return false; // A failed send leaves the entries queued; do not spin on it
 	}
 
-	control_tx_report(request_id, ScanPhase_SCAN_PHASE_DONE, true);
+	return control_tx_report(request_id, ScanPhase_SCAN_PHASE_DONE, true);
+}
+
+static void control_defer_final_delivery(uint32_t request_id) {
+	s_scan_request_id = request_id;
+	s_link_wait_final = true;
+	s_phase = ScanPhase_SCAN_PHASE_IDLE;
+	s_scan_deadline_us = 0;
+	s_pps_current = 0;
+	scanner_set_throttler_rate(0);
+	status_curr_set(CTRL_STATUS_SYS_CONN_FAIL);
+	ESP_LOGW(
+		LOG_TAG,
+		"Control link unavailable, holding %u scan results until reconnect",
+		(unsigned)control_host_queue_len()
+	);
 }
 
 
@@ -678,7 +695,7 @@ static ErrorType control_apply_scan(const ScanRequest* request) {
 		return range_error;
 	}
 
-	if (scan_running())
+	if (scan_running() || s_link_wait_final)
 		return ErrorType_ERROR_SCAN_BUSY;
 
 	scan_state_t* scan = scan_get();
@@ -755,12 +772,20 @@ static void control_handle_scan_stop(const ScanCancel* stop, uint32_t request_id
 	s_scan_deadline_us = 0;
 
 	if (stop->drain) {
-		control_tx_final(request_id);
+		if (!control_tx_final(request_id)) {
+			control_defer_final_delivery(request_id);
+			ESP_LOGI(LOG_TAG, "Scan stopped by request %u, waiting for control reconnect", (unsigned)request_id);
+			return;
+		}
 	}
 	else {
 		// The host asked for no drain: queued results may be discarded
 		control_host_queue_clear();
-		control_tx_report(request_id, ScanPhase_SCAN_PHASE_DONE, true);
+		if (!control_tx_report(request_id, ScanPhase_SCAN_PHASE_DONE, true)) {
+			control_defer_final_delivery(request_id);
+			ESP_LOGI(LOG_TAG, "Scan stopped by request %u, waiting for control reconnect", (unsigned)request_id);
+			return;
+		}
 	}
 
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
@@ -768,6 +793,7 @@ static void control_handle_scan_stop(const ScanCancel* stop, uint32_t request_id
 	s_scan_request_id = 0;
 	scanner_set_throttler_rate(0);
 	s_pps_current = 0;
+	s_link_wait_final = false;
 
 	ESP_LOGI(LOG_TAG, "Scan stopped by request %u", (unsigned)request_id);
 }
@@ -830,13 +856,18 @@ static void control_finish_scan(void) {
 	// finished, so scan_running() is not a sufficient guard here.
 	scanner_stop();
 
-	control_tx_final(request_id);
+	if (!control_tx_final(request_id)) {
+		control_defer_final_delivery(request_id);
+		ESP_LOGI(LOG_TAG, "Scan %u finished, waiting for control reconnect", (unsigned)request_id);
+		return;
+	}
 
 	s_phase = ScanPhase_SCAN_PHASE_IDLE;
 	status_curr_set(CTRL_STATUS_SYS_IDLE);
 	s_scan_request_id = 0;
 	scanner_set_throttler_rate(0);
 	s_pps_current = 0;
+	s_link_wait_final = false;
 
 	ESP_LOGI(LOG_TAG, "Scan %u finished", (unsigned)request_id);
 }
@@ -859,6 +890,7 @@ static void control_reset_for_link_loss(void) {
 	s_scan_deadline_us = 0;
 	s_last_status_us = 0;
 	s_link_open = false;
+	s_link_wait_final = false;
 	s_pps_current = 0;
 
 	// Messages queued by the old session must not be applied to the next one
@@ -877,17 +909,55 @@ static void control_poll_link(void) {
 		// Announce the current state promptly on a fresh session
 		s_link_open = true;
 		s_last_status_us = 0;
-		status_curr_set(CTRL_STATUS_SYS_IDLE);
-		ESP_LOGI(LOG_TAG, "Control channel open");
+
+		if (s_link_wait_final) {
+			const uint32_t request_id = s_scan_request_id;
+			s_link_wait_final = false;
+
+			if (control_tx_final(request_id)) {
+				s_scan_request_id = 0;
+				status_curr_set(CTRL_STATUS_SYS_IDLE);
+				ESP_LOGI(LOG_TAG, "Control channel open, delivered pending scan results");
+			}
+			else {
+				s_link_wait_final = true;
+				status_curr_set(CTRL_STATUS_SYS_CONN_FAIL);
+				ESP_LOGW(LOG_TAG, "Control channel open, pending scan results still undelivered");
+			}
+		}
+		else if (s_phase == ScanPhase_SCAN_PHASE_RUNNING || s_phase == ScanPhase_SCAN_PHASE_STOPPING) {
+			status_curr_set(CTRL_STATUS_SCAN_ONGOING);
+			ESP_LOGI(LOG_TAG, "Control channel open, resuming scan");
+		}
+		else {
+			status_curr_set(CTRL_STATUS_SYS_IDLE);
+			ESP_LOGI(LOG_TAG, "Control channel open");
+		}
 	}
 	else {
-		ESP_LOGW(LOG_TAG, "Control channel closed, resetting scan state");
-		control_reset_for_link_loss();
+		s_link_open = false;
+
+		if (
+			s_phase == ScanPhase_SCAN_PHASE_RUNNING ||
+			s_phase == ScanPhase_SCAN_PHASE_STOPPING ||
+			s_link_wait_final ||
+			control_host_queue_len() > 0
+		) {
+			status_curr_set(CTRL_STATUS_SYS_CONN_FAIL);
+			ESP_LOGW(LOG_TAG, "Control channel closed, waiting for reconnect to resume scan");
+			// Requests from the closed session must not be applied to the next one.
+			if (s_rx_queue != NULL)
+				xQueueReset(s_rx_queue);
+		}
+		else {
+			ESP_LOGW(LOG_TAG, "Control channel closed, resetting scan state");
+			control_reset_for_link_loss();
+		}
 	}
 }
 
 static void control_drain_host_entries(uint64_t now) {
-	if (control_host_queue_len() == 0)
+	if (!s_link_open || control_host_queue_len() == 0)
 		return;
 
 	s_last_status_us = now;
@@ -929,7 +999,7 @@ static void control_tick(void) {
 
 	const uint64_t after = (uint64_t)esp_timer_get_time();
 
-	if (after - s_last_status_us >= ((uint64_t)CONTROL_STATUS_PERIOD_MS * 1000ULL)) {
+	if (s_link_open && after - s_last_status_us >= ((uint64_t)CONTROL_STATUS_PERIOD_MS * 1000ULL)) {
 		s_last_status_us = after;
 		control_tx_report(0, s_phase, false);
 	}
@@ -988,18 +1058,18 @@ static void control_service(void) {
 	control_poll_link();
 
 	if (!s_link_open) {
-		// Stay clean while disconnected: discard results or messages that
-		// trickle in late from the previous session.
-		control_host_queue_clear();
+		// Preserve an active scan / pending result batch across a reconnect.
+		// Only idle leftover state is discarded.
+		if (!s_link_wait_final && s_phase == ScanPhase_SCAN_PHASE_IDLE && control_host_queue_len() == 0) {
+			control_host_queue_clear();
 
-		if (s_rx_queue != NULL)
-			xQueueReset(s_rx_queue);
+			if (s_rx_queue != NULL)
+				xQueueReset(s_rx_queue);
+		}
 	}
 
 	control_log_drops();
-
-	if (s_link_open)
-		control_tick();
+	control_tick();
 
 	control_drain_rx_messages();
 }
@@ -1027,6 +1097,7 @@ static void control_task_cleanup(void) {
 	s_scan_deadline_us = 0;
 	s_last_status_us = 0;
 	s_link_open = false;
+	s_link_wait_final = false;
 
 	control_host_queue_clear();
 	control_log_drops();
@@ -1225,6 +1296,6 @@ void control_loop_tx_host_entry(const HostEntry* host_entry) {
 	control_wake();
 }
 
-bool control_loop_host_queue_has_room(void) {
-	return control_host_queue_len() < ((CONTROL_HOST_QUEUE_LEN * 3u) / 4u);
+bool control_loop_scan_allowed(void) {
+	return s_link_open && control_host_queue_len() < ((CONTROL_HOST_QUEUE_LEN * 3u) / 4u);
 }

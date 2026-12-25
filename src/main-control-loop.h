@@ -24,7 +24,7 @@ bool control_loop_running(void);
 // Thread-safe, non-blocking producer entry for the scan RX worker.
 // Entries are queued into the next ScanResponse; dropped if the queue is full.
 void control_loop_tx_host_entry(const HostEntry* host_entry);
-// True while the result queue has room for another burst from the scan RX.
-bool control_loop_host_queue_has_room(void);
+// True only while the control link is open and the result queue has room.
+bool control_loop_scan_allowed(void);
 
 #endif

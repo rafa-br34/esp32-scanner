@@ -34,6 +34,10 @@ const status_config_t STATUS_LIST[] = {
 		.led_rgb = {LED_SCALE_COL_RGB(0, 30, 0)},
 		.led_static = {16},
 	},
+	[CTRL_STATUS_SYS_CONN_FAIL] = {
+		.led_rgb = {LED_SCALE_COL_RGB(40, 0, 0)},
+		.led_static = {200},
+	},
 	[CTRL_STATUS_SCAN_ONGOING] = {
 		.led_rgb = {LED_SCALE_COL_RGB(0, 80, 60)},
 		.led_static = {100},
@@ -41,10 +45,6 @@ const status_config_t STATUS_LIST[] = {
 	[CTRL_STATUS_SCAN_RX] = {
 		.led_rgb = {LED_SCALE_COL_RGB(120, 80, 0)},
 		.led_static = {250},
-	},
-	[CTRL_STATUS_SYS_CONN_FAILED] = {
-		.led_rgb = {LED_SCALE_COL_RGB(40, 0, 0)},
-		.led_static = {200},
 	},
 };
 

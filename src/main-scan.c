@@ -363,9 +363,9 @@ void scanner_tx_worker(void* task_param) {
 			if (s_tx_halt_signal)
 				goto _done;
 
-			// Pause the scan when results are piling up faster than the control
-			// link can deliver them instead of overflowing the host queue.
-			while (!control_loop_host_queue_has_room()) {
+			// Pause the scan while the control link is down or when results
+			// are piling up faster than the link can deliver them.
+			while (!control_loop_scan_allowed()) {
 				if (s_tx_halt_signal)
 					goto _done;
 
@@ -442,7 +442,16 @@ _exit:
 	s_tx_running = false;
 	s_tx_halt_signal = false;
 
-	ESP_LOGI(LOG_TAG, "[scanner_tx_worker] exit (sent=%u)", sent);
+	const uint32_t elapsed_ms = (uint32_t)((xTaskGetTickCount() - s_state.start_time) * portTICK_PERIOD_MS);
+	const uint32_t avg_pps = elapsed_ms > 0 ? (uint32_t)(((uint64_t)sent * 1000ULL) / elapsed_ms) : 0;
+
+	ESP_LOGI(
+		LOG_TAG,
+		"[scanner_tx_worker] exit (sent=%u, elapsed=%u ms, avg=%u pps)",
+		sent,
+		elapsed_ms,
+		avg_pps
+	);
 	xSemaphoreGive(s_tx_task_halted);
 	vTaskDelete(NULL);
 }

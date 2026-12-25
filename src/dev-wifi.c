@@ -54,7 +54,7 @@ static void event_handler(void* arg, esp_event_base_t event_base, int32_t event_
 			// the network has worked at least once.
 			s_retry_num = 0;
 			xEventGroupClearBits(s_wifi_event_group, WIFI_FAIL_BIT);
-			status_curr_set(CTRL_STATUS_SYS_CONN_FAILED);
+			status_curr_set(CTRL_STATUS_SYS_CONN_FAIL);
 			ESP_LOGW(LOG_TAG, "Wi-Fi disconnected, reconnecting");
 			const esp_err_t err = esp_wifi_connect();
 			if (err != ESP_OK)
@@ -254,11 +254,11 @@ bool wifi_init_sta(const char* wifi_ssid, const char* wifi_pass, size_t retries)
 	}
 	else if (bits & WIFI_FAIL_BIT) {
 		ESP_LOGI(LOG_TAG, "Failed to connect to SSID %s after %d retries", wifi_ssid, s_retry_max);
-		status_curr_set(CTRL_STATUS_SYS_CONN_FAILED);
+		status_curr_set(CTRL_STATUS_SYS_CONN_FAIL);
 		return false;
 	}
 
-	status_curr_set(CTRL_STATUS_SYS_CONN_FAILED);
+	status_curr_set(CTRL_STATUS_SYS_CONN_FAIL);
 	return false;
 }
 

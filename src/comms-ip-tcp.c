@@ -583,7 +583,7 @@ static void ip_tcp_conn_task(void* task_param) {
 			ip_tcp_rx_loop(state);
 		}
 		else {
-			status_curr_set(CTRL_STATUS_SYS_CONN_FAILED);
+			status_curr_set(CTRL_STATUS_SYS_CONN_FAIL);
 		}
 
 		ip_tcp_link_teardown(state);
