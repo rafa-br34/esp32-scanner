@@ -1,5 +1,8 @@
 # ESP32 Scanner
 
+[![CI](https://github.com/rafa-br34/esp32-scanner/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/rafa-br34/esp32-scanner/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/rafa-br34/esp32-scanner/branch/master/graph/badge.svg)](https://codecov.io/gh/rafa-br34/esp32-scanner)
+
 ## Table of contents
 
 - [ESP32 Scanner](#esp32-scanner)
@@ -24,12 +27,13 @@
       - [ScanCancel](#scancancel)
       - [ConfigRequest](#configrequest)
       - [ConfigResponse](#configresponse)
+  - [Testing](#testing)
   - [Moving forward](#moving-forward)
   - [References](#references)
 
 ## Overview
 
-This project utilizes the ESP32 MCU to perform internet wide SYN scans. Being able to achieve <PLACEHOLDER> packets per second on the ESP32C6 without directly touching SoC MMIO registers or utilizing an external Ethernet board.
+This project utilizes the ESP32 MCU to perform internet wide SYN scans. Being able to achieve ~3700 packets per second on the ESP32C6 without touching SoC MMIO registers or utilizing an external Ethernet board.
 
 ## Motivation
 
@@ -179,11 +183,29 @@ Change NVS configs. Use very carefully as to not lock yourself out or expose the
 
 Reports the result of a ConfigRequest.
 
+## Testing
+
+This project uses GoogleTest in PlatformIO's `native` environment. Which means it does not need an ESP32 attached.  
+
+To run the tests the following can be used:
+
+```sh
+pio test -e native
+python tools/coverage.py
+```
+
+The coverage script cleans the native test build, runs the suite and writes a
+local report to `coverage/html/index.html` (plus text, Cobertura and LCOV summaries).
+See [docs/testing.md](docs/testing.md) for the test layout, mock adapters, CI setup and coverage scope.
+The report covers the 15 firmware units compiled into the native test binary.
+Hardware-bound ESP-IDF modules are out of scope.
+
 ## Moving forward
 
 While this works, it leaves a lot to be desired, namely:
 
 - Would be wiser to use Noise_IK/Noise_IKpsk2 or even WireGuard for the control channel.
+- UDP based control protocol instead of TCP.
 - W5500 wired ethernet ASIC support.
 - Currently the stack is half in-house and half lwIP.
 - UART control channel next to the encrypted TCP one.

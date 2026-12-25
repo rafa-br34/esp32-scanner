@@ -1,0 +1,39 @@
+codecov:
+  require_ci_to_pass: true
+  notify:
+    wait_for_ci: true
+
+coverage:
+  precision: 2
+  round: down
+  range: "70...100"
+  status:
+    project:
+      default:
+        target: 97%
+        threshold: 1%
+        base: auto
+    patch:
+      default:
+        target: 80%
+        threshold: 5%
+        base: auto
+
+flags:
+  native:
+    paths:
+      - src/
+
+comment:
+  layout: "diff, flags, files"
+  behavior: default
+  require_changes: false
+
+ignore:
+  - "test/**"
+  - "tools/**"
+  - "docs/**"
+  - "poc/**"
+  - "pocs/**"
+  - "coverage/**"
+  - "**/*.md"

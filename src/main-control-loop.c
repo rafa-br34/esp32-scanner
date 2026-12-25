@@ -33,7 +33,8 @@
 #define CONTROL_TASK_STACK        6144 // NVS/config work and the decode path run on this stack
 #define CONTROL_TASK_PRIO         6
 #define CONTROL_TICK_MS           250
-#define CONTROL_STATUS_PERIOD_MS  1000 // Heartbeat while there is nothing else to send
+#define CONTROL_STATUS_PERIOD_MS  1000  // Heartbeat while there is nothing else to send
+#define CONTROL_RX_DRAIN_GRACE_MS 10000 // Keep capturing late responses after TX finishes
 #define CONTROL_STOP_TIMEOUT_MS   10000
 #define CONTROL_RX_QUEUE_LEN      4
 #define CONTROL_RX_BATCH          8
@@ -100,6 +101,7 @@ static uint64_t s_scan_deadline_us;
 static uint64_t s_last_status_us;
 static bool s_link_open;
 static bool s_link_wait_final;
+static uint64_t s_rx_drain_deadline_us;
 static uint64_t s_pps_last_us;
 static uint32_t s_pps_last_total;
 static uint32_t s_pps_current;
@@ -263,6 +265,7 @@ static void control_reset_state(void) {
 	s_scan_proto = ScanProtoType_SCAN_TCP_SCAN;
 	s_scan_request_id = 0;
 	s_scan_deadline_us = 0;
+	s_rx_drain_deadline_us = 0;
 	s_last_status_us = 0;
 	s_link_open = false;
 	s_link_wait_final = false;
@@ -740,6 +743,7 @@ static void control_handle_scan_request(const ScanRequest* request, uint32_t req
 	s_phase = ScanPhase_SCAN_PHASE_RUNNING;
 	status_curr_set(CTRL_STATUS_SCAN_ONGOING);
 	s_scan_request_id = request_id;
+	s_rx_drain_deadline_us = 0;
 	s_pps_last_us = 0;
 	s_pps_last_total = 0;
 	s_pps_current = 0;
@@ -770,6 +774,7 @@ static void control_handle_scan_stop(const ScanCancel* stop, uint32_t request_id
 	}
 
 	s_scan_deadline_us = 0;
+	s_rx_drain_deadline_us = 0;
 
 	if (stop->drain) {
 		if (!control_tx_final(request_id)) {
@@ -851,6 +856,7 @@ static void control_finish_scan(void) {
 	const uint32_t request_id = s_scan_request_id;
 
 	s_scan_deadline_us = 0;
+	s_rx_drain_deadline_us = 0;
 
 	// scanner_stop() also reaps the RX worker when the TX worker has already
 	// finished, so scan_running() is not a sufficient guard here.
@@ -888,6 +894,7 @@ static void control_reset_for_link_loss(void) {
 	s_scan_request_id = 0;
 	scanner_set_throttler_rate(0);
 	s_scan_deadline_us = 0;
+	s_rx_drain_deadline_us = 0;
 	s_last_status_us = 0;
 	s_link_open = false;
 	s_link_wait_final = false;
@@ -986,12 +993,27 @@ static void control_tick(void) {
 			scanner_stop();
 	}
 
-	if (
-		(s_phase == ScanPhase_SCAN_PHASE_RUNNING || s_phase == ScanPhase_SCAN_PHASE_STOPPING) &&
-		!scan_running()
-	) {
-		control_finish_scan();
-		return;
+	if (s_phase == ScanPhase_SCAN_PHASE_RUNNING || s_phase == ScanPhase_SCAN_PHASE_STOPPING) {
+		if (!scanner_tx_running() && scanner_rx_running() && s_rx_drain_deadline_us == 0) {
+			s_rx_drain_deadline_us = now + ((uint64_t)CONTROL_RX_DRAIN_GRACE_MS * 1000ULL);
+			ESP_LOGI(
+				LOG_TAG,
+				"TX finished, waiting %u ms for late scan responses",
+				(unsigned)CONTROL_RX_DRAIN_GRACE_MS
+			);
+		}
+
+		if (!scanner_rx_running()) {
+			s_rx_drain_deadline_us = 0;
+			control_finish_scan();
+			return;
+		}
+
+		if (!scanner_tx_running() && s_rx_drain_deadline_us != 0 && now >= s_rx_drain_deadline_us) {
+			s_rx_drain_deadline_us = 0;
+			control_finish_scan();
+			return;
+		}
 	}
 
 	now = (uint64_t)esp_timer_get_time();
@@ -1095,6 +1117,7 @@ static void control_task_cleanup(void) {
 	s_scan_request_id = 0;
 	scanner_set_throttler_rate(0);
 	s_scan_deadline_us = 0;
+	s_rx_drain_deadline_us = 0;
 	s_last_status_us = 0;
 	s_link_open = false;
 	s_link_wait_final = false;

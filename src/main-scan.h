@@ -70,5 +70,7 @@ void scanner_set_throttler_rate(uint32_t rate);
 bool scanner_start(void);
 void scanner_stop(void);
 bool scan_running(void);
+bool scanner_tx_running(void);
+bool scanner_rx_running(void);
 
 #endif

@@ -602,8 +602,10 @@ void scanner_stop(void) {
 		return;
 	}
 
+	const bool tx_was_running = s_tx_running;
 	scanner_kill_tx_worker();
-	vTaskDelay(s_state.stop_time);
+	if (tx_was_running)
+		vTaskDelay(s_state.stop_time);
 
 	s_state.rx_flags = (s_state.rx_flags | RX_FLAGS_FORWARD) & ~RX_FLAGS_CAPTURE;
 	scanner_kill_rx_worker();
@@ -618,4 +620,12 @@ void scanner_stop(void) {
 
 bool scan_running(void) {
 	return s_tx_running && s_rx_running;
+}
+
+bool scanner_tx_running(void) {
+	return s_tx_running;
+}
+
+bool scanner_rx_running(void) {
+	return s_rx_running;
 }

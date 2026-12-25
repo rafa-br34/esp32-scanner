@@ -82,7 +82,7 @@ def split_command(entry: dict) -> list[str]:
 	return [token.replace('\\"', '"') for token in entry["command"].split()]
 
 
-@functools.lru_cache(maxsize = None)
+@functools.cache
 def resolve_compiler(compiler: str) -> str:
 	"""PlatformIO records a bare compiler name because it puts the toolchain on PATH."""
 	if os.sep in compiler or "/" in compiler:
@@ -95,7 +95,7 @@ def resolve_compiler(compiler: str) -> str:
 	return compiler
 
 
-@functools.lru_cache(maxsize = None)
+@functools.cache
 def toolchain_includes(compiler: str) -> tuple[str, list[str]]:
 	"""Return (gcc triple, extra -isystem dirs) for the compiler in a command."""
 	compiler = resolve_compiler(compiler).replace("\\", "/")
@@ -109,10 +109,8 @@ def toolchain_includes(compiler: str) -> tuple[str, list[str]]:
 	if not triple:
 		return "", []
 
-	extra = []
 	# Freestanding headers shipped with GCC (stddef.h, stdarg.h, stdbool.h, ...).
-	for gcc_inc in sorted(glob.glob(os.path.join(pkg_root, "lib", "gcc", triple, "*", "include"))):
-		extra.append(gcc_inc)
+	extra = sorted(glob.glob(os.path.join(pkg_root, "lib", "gcc", triple, "*", "include")))
 	# newlib: <stdio.h>, <string.h>, <sys/*>, reached via #include_next.
 	newlib_inc = os.path.join(pkg_root, triple, "include")
 	if os.path.isdir(newlib_inc):
